@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Traducción automática (fr), pendiente de revisión nativa (D-129). -->
+<resources>
+    <string name="canal_recordatorios">Rappels</string>
+    <string name="canal_alarma">Alarme de prise</string>
+    <string name="canal_vencidas">Prises dépassées</string>
+    <string name="canal_botiquin">Pharmacie</string>
+    <string name="aviso_titulo">%1$s · %2$s</string>
+    <string name="aviso_recordatorio">%1$s · %2$s</string>
+    <string name="aviso_vencida_titulo">Prise non résolue : %1$s · %2$s</string>
+    <string name="aviso_vencida_texto">%1$s a-t-il été pris à %2$s ?</string>
+    <string name="accion_realizada">Effectuée</string>
+    <string name="accion_omitida">Sautée</string>
+    <string name="alarma_titulo">C’est l’heure de la prise · %1$s</string>
+    <string name="accion_silenciar">Couper le son</string>
+    <string name="botiquin_stock_titulo">Stock faible : %1$s</string>
+    <string name="botiquin_stock_texto">Il reste %1$s utilisables.</string>
+    <string name="botiquin_pronto_titulo">Bientôt périmé : %1$s</string>
+    <string name="botiquin_pronto_texto">Une boîte expire en %1$s.</string>
+    <string name="botiquin_caducado_titulo">Boîte périmée : %1$s</string>
+    <string name="botiquin_caducado_texto">Elle contient %1$s qui ne seront pas utilisés.</string>
+    <string name="accion_posponer">Reporter</string>
+</resources>

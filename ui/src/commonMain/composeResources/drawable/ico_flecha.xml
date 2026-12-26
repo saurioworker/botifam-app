@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono extraído del diseño de Hoy (05-ui/figma); se tiñe con el color del texto al usarlo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="14.10" android:viewportHeight="14.10">
+    <group android:translateX="-214.450" android:translateY="-711.950">
+        <path android:pathData="M216.25 719H226.75M223 722.75L226.75 719L223 715.25" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    </group>
+</vector>

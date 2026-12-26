@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Idiomas de la app (D-129); el primero es el predeterminado. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="es" />
+    <locale android:name="gl" />
+    <locale android:name="eu" />
+    <locale android:name="ca" />
+    <locale android:name="en" />
+    <locale android:name="fr" />
+    <locale android:name="de" />
+    <locale android:name="pt-PT" />
+</locale-config>

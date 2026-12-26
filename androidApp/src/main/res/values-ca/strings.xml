@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Traducción automática (ca), pendiente de revisión nativa (D-129). -->
+<resources>
+    <string name="canal_recordatorios">Recordatoris</string>
+    <string name="canal_alarma">Alarma de presa</string>
+    <string name="canal_vencidas">Preses vençudes</string>
+    <string name="canal_botiquin">Farmaciola</string>
+    <string name="aviso_titulo">%1$s · %2$s</string>
+    <string name="aviso_recordatorio">%1$s · %2$s</string>
+    <string name="aviso_vencida_titulo">Presa sense resoldre: %1$s · %2$s</string>
+    <string name="aviso_vencida_texto">Es va prendre %1$s a les %2$s?</string>
+    <string name="accion_realizada">Feta</string>
+    <string name="accion_omitida">Omesa</string>
+    <string name="alarma_titulo">Hora de la presa · %1$s</string>
+    <string name="accion_silenciar">Silencia</string>
+    <string name="botiquin_stock_titulo">Existències baixes: %1$s</string>
+    <string name="botiquin_stock_texto">En queden %1$s utilitzables.</string>
+    <string name="botiquin_pronto_titulo">Caduca aviat: %1$s</string>
+    <string name="botiquin_pronto_texto">Un envàs caduca el %1$s.</string>
+    <string name="botiquin_caducado_titulo">Envàs caducat: %1$s</string>
+    <string name="botiquin_caducado_texto">Conserva %1$s que no es faran servir.</string>
+    <string name="accion_posponer">Ajorna</string>
+</resources>

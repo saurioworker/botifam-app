@@ -1,0 +1,29 @@
+-- Miembros del grupo (F001, F002). Retirada como instante en milisegundos UTC (D-096, ADR-005).
+-- Franja de la alarma de toma de cada miembro, con horas locales HH:mm (D-146; migración 1.sqm).
+CREATE TABLE miembro (
+    id TEXT NOT NULL PRIMARY KEY,
+    grupo_id TEXT NOT NULL REFERENCES grupo(id),
+    nombre TEXT NOT NULL,
+    retirado_en INTEGER,
+    franja_activa INTEGER NOT NULL DEFAULT 0,
+    franja_inicio TEXT NOT NULL DEFAULT '23:00',
+    franja_fin TEXT NOT NULL DEFAULT '07:00'
+);
+
+insertar:
+INSERT INTO miembro(id, grupo_id, nombre, retirado_en, franja_activa, franja_inicio, franja_fin) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+todos:
+SELECT * FROM miembro;
+
+retirar:
+UPDATE miembro SET retirado_en = :en WHERE id = :id;
+
+actualizar:
+UPDATE miembro SET
+    nombre = :nombre,
+    retirado_en = :retirado_en,
+    franja_activa = :franja_activa,
+    franja_inicio = :franja_inicio,
+    franja_fin = :franja_fin
+WHERE id = :id;

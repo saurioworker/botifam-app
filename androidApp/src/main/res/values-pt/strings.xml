@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Traducción automática (pt), pendiente de revisión nativa (D-129). -->
+<resources>
+    <string name="canal_recordatorios">Lembretes</string>
+    <string name="canal_alarma">Alarme de toma</string>
+    <string name="canal_vencidas">Tomas vencidas</string>
+    <string name="canal_botiquin">Farmácia</string>
+    <string name="aviso_titulo">%1$s · %2$s</string>
+    <string name="aviso_recordatorio">%1$s · %2$s</string>
+    <string name="aviso_vencida_titulo">Toma por resolver: %1$s · %2$s</string>
+    <string name="aviso_vencida_texto">Tomou %1$s às %2$s?</string>
+    <string name="accion_realizada">Realizada</string>
+    <string name="accion_omitida">Omitida</string>
+    <string name="alarma_titulo">Hora da toma · %1$s</string>
+    <string name="accion_silenciar">Silenciar</string>
+    <string name="botiquin_stock_titulo">Stock baixo: %1$s</string>
+    <string name="botiquin_stock_texto">Restam %1$s utilizáveis.</string>
+    <string name="botiquin_pronto_titulo">Expira em breve: %1$s</string>
+    <string name="botiquin_pronto_texto">Uma embalagem expira em %1$s.</string>
+    <string name="botiquin_caducado_titulo">Embalagem fora de validade: %1$s</string>
+    <string name="botiquin_caducado_texto">Conserva %1$s que não serão usadas.</string>
+    <string name="accion_posponer">Adiar</string>
+</resources>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Canales de notificación (ADR-004) -->
+    <string name="canal_recordatorios">Recordatorios</string>
+    <string name="canal_alarma">Alarma de toma</string>
+    <string name="canal_vencidas">Tomas vencidas</string>
+    <string name="canal_botiquin">Botiquín</string>
+
+    <!-- Recordatorio y toma vencida (F010) -->
+    <string name="aviso_titulo">%1$s · %2$s</string>
+    <string name="aviso_recordatorio">%1$s · %2$s</string>
+    <string name="aviso_vencida_titulo">Toma sin resolver: %1$s · %2$s</string>
+    <string name="aviso_vencida_texto">¿Se tomó %1$s a las %2$s?</string>
+    <string name="accion_realizada">Realizada</string>
+    <string name="accion_omitida">Omitida</string>
+
+    <!-- Alarma de toma (F010, P21) -->
+    <string name="alarma_titulo">Hora de la toma · %1$s</string>
+    <string name="accion_silenciar">Silenciar</string>
+
+    <!-- Avisos del botiquín (F010, P22, D-089) -->
+    <string name="botiquin_stock_titulo">Existencias bajas: %1$s</string>
+    <string name="botiquin_stock_texto">Quedan %1$s utilizables.</string>
+    <string name="botiquin_pronto_titulo">Caduca pronto: %1$s</string>
+    <string name="botiquin_pronto_texto">Un envase caduca en %1$s.</string>
+    <string name="botiquin_caducado_titulo">Envase caducado: %1$s</string>
+    <string name="botiquin_caducado_texto">Conserva %1$s que no se usarán.</string>
+    <string name="accion_posponer">Posponer</string>
+</resources>

@@ -1,0 +1,6 @@
+-- Versión 2 → 3 (D-148): pauta por fechas marcadas en el calendario. Las pautas existentes no cambian.
+CREATE TABLE pauta_fecha (
+    pauta_id TEXT NOT NULL REFERENCES pauta(id) ON DELETE CASCADE,
+    fecha TEXT NOT NULL,
+    PRIMARY KEY (pauta_id, fecha)
+);

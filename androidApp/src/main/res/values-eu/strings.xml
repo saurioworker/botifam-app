@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Traducción automática (eu), pendiente de revisión nativa (D-129). -->
+<resources>
+    <string name="canal_recordatorios">Gogorarazleak</string>
+    <string name="canal_alarma">Hartualdiko alarma</string>
+    <string name="canal_vencidas">Iraungitako hartualdiak</string>
+    <string name="canal_botiquin">Botika-kutxa</string>
+    <string name="aviso_titulo">%1$s · %2$s</string>
+    <string name="aviso_recordatorio">%1$s · %2$s</string>
+    <string name="aviso_vencida_titulo">Ebatzi gabeko hartualdia: %1$s · %2$s</string>
+    <string name="aviso_vencida_texto">Hartu al zen %1$s (%2$s)?</string>
+    <string name="accion_realizada">Hartuta</string>
+    <string name="accion_omitida">Saltatuta</string>
+    <string name="alarma_titulo">Hartualdiaren ordua · %1$s</string>
+    <string name="accion_silenciar">Isilarazi</string>
+    <string name="botiquin_stock_titulo">Izakin gutxi: %1$s</string>
+    <string name="botiquin_stock_texto">%1$s geratzen dira erabilgarri.</string>
+    <string name="botiquin_pronto_titulo">Laster iraungiko da: %1$s</string>
+    <string name="botiquin_pronto_texto">Ontzi bat %1$s iraungiko da.</string>
+    <string name="botiquin_caducado_titulo">Ontzia iraungita: %1$s</string>
+    <string name="botiquin_caducado_texto">Erabiliko ez diren %1$s ditu.</string>
+    <string name="accion_posponer">Geroratu</string>
+</resources>

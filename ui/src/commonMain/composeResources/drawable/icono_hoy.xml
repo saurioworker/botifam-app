@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generado desde docs/specs/05-ui/iconos/hoy.svg (diseño de saurioworker). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <path
+        android:pathData="M98 30H30C22.268 30 16 36.268 16 44V96C16 103.732 22.268 110 30 110H98C105.732 110 112 103.732 112 96V44C112 36.268 105.732 30 98 30Z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M30 30H98C107.333 30 112 34.6667 112 44V62H16V44C16 34.6667 20.6667 30 30 30Z"
+        android:fillColor="#88DEC0" />
+    <path
+        android:pathData="M16 62H112"
+        android:strokeColor="#0C5755"
+        android:strokeWidth="8"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M30 30H98C105.732 30 112 36.268 112 44V96C112 103.732 105.732 110 98 110H30C22.268 110 16 103.732 16 96V44C16 36.268 22.268 30 30 30Z"
+        android:strokeColor="#0C5755"
+        android:strokeWidth="8"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M43 18V40M85 18V40"
+        android:strokeColor="#0C5755"
+        android:strokeWidth="8"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M64 98C71.1797 98 77 92.1797 77 85C77 77.8203 71.1797 72 64 72C56.8203 72 51 77.8203 51 85C51 92.1797 56.8203 98 64 98Z"
+        android:fillColor="#F8CE55" />
+</vector>

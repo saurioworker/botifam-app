@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Denegado por defecto en Android 14+; sin él, avisos aproximados (ADR-004). No se usa USE_EXACT_ALARM. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Alarma de toma a pantalla completa (D-044). -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Sin copia en la nube de Google; solo transferencia directa entre dispositivos (ADR-003). -->
+    <application
+        android:name=".BotiFamApp"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/full_backup_content"
+        android:icon="@mipmap/ic_launcher"
+        android:label="BotiFam"
+        android:localeConfig="@xml/locales_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.BotiFam">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="sensorPortrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Guarda el idioma elegido en Android 12 o anterior; desde Android 13 lo guarda el sistema (D-129). Además, la app
+             guarda su copia del idioma y la vuelve a aplicar al arrancar si el sistema la pierde (D-229). -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
+
+        <!-- Avisos (F010, ADR-004) -->
+        <receiver
+            android:name=".avisos.AvisoReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".avisos.AlarmaReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".avisos.AccionAlarmaReceiver"
+            android:exported="false" />
+
+        <!-- Alarma de toma a pantalla completa sobre el bloqueo (P21, D-045) -->
+        <activity
+            android:name=".avisos.AlarmaActivity"
+            android:screenOrientation="sensorPortrait"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity="" />
+
+        <receiver
+            android:name=".avisos.SistemaReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

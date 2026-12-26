@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Campana de trazo para la alarma de toma (D-197): se distingue del reloj, que queda para la hora. Se tiñe con el
+     color del texto al usarla, con el mismo grosor de trazo que el resto de iconos ico_*. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M6.5,16.5 V11 A5.5,5.5 0 0 1 17.5,11 V16.5 L19.5,18.5 H4.5 Z"
+        android:strokeColor="#FF000000" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M10,21.5 H14 M12,3 V5.5"
+        android:strokeColor="#FF000000" android:strokeWidth="2.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+</vector>

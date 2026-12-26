@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cápsula de dos mitades separadas (D-196(6)): la izquierda rellena y la derecha en un tono más claro con
+     contorno. Se tiñe con el color del sitio donde se usa; el tono claro sale de la transparencia, así que funciona
+     en los dos temas, y las mitades se distinguen por la forma (D-112). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M11.1,5 H8 A7,7 0 0 0 8,19 H11.1 Z" android:fillColor="#FF000000" />
+    <path android:pathData="M12.9,5.75 H16 A6.25,6.25 0 0 1 16,18.25 H12.9 Z"
+        android:fillColor="#FF000000" android:fillAlpha="0.35"
+        android:strokeColor="#FF000000" android:strokeWidth="1.5" android:strokeLineJoin="round" />
+</vector>

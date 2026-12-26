@@ -1,0 +1,29 @@
+-- Marca de una toma eliminada (D-132, D-151): de hoy o posterior, o de un intervalo: evita que la ventana la vuelva a
+-- generar. Solo guarda el tratamiento y la hora prevista.
+CREATE TABLE toma_borrada (
+    tratamiento_id TEXT NOT NULL REFERENCES tratamiento(id) ON DELETE CASCADE,
+    previsto INTEGER NOT NULL,
+    PRIMARY KEY (tratamiento_id, previsto)
+);
+
+-- Al borrar una toma pospuesta, por cualquier motivo (eliminarla, suspender, finalizar, cambiar la pauta, retirar el
+-- miembro o el medicamento), su hora de la pauta pasa a toma_borrada para que la ventana no la regenere (D-160,
+-- BR-087). Un cambio de pauta quita antes las marcas desde su entrada en vigor (quitarMarcasPospuestasDesde, F009).
+CREATE TRIGGER toma_pospuesta_borrada AFTER DELETE ON toma
+WHEN old.previsto_pauta IS NOT NULL
+BEGIN
+    INSERT OR IGNORE INTO toma_borrada(tratamiento_id, previsto) VALUES (old.tratamiento_id, old.previsto_pauta);
+END;
+
+todas:
+SELECT * FROM toma_borrada;
+
+marcar:
+INSERT OR IGNORE INTO toma_borrada VALUES (?, ?);
+
+desmarcar:
+DELETE FROM toma_borrada WHERE tratamiento_id = ? AND previsto = ?;
+
+-- Al eliminar un tratamiento (BR-027a), después de borrar sus tomas.
+borrarDeTratamiento:
+DELETE FROM toma_borrada WHERE tratamiento_id = :tratamiento_id;

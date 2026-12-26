@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono de la pantalla de inicio (D-201(1)): el halo es el fondo, recortado con la forma de icono del sistema;
+     el icono de la app va encima, al 83 % del halo, como en botifam-look/splash.svg (190 de 228). -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/halo_inicio" />
+    <foreground android:drawable="@drawable/icono_inicio_primer_plano" />
+</adaptive-icon>

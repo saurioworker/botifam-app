@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generado desde docs/specs/05-ui/iconos/botiquin.svg (diseño de saurioworker). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <path
+        android:pathData="M54 18H74C79.5228 18 84 22.4772 84 28V40C84 45.5228 79.5228 50 74 50H54C48.4772 50 44 45.5228 44 40V28C44 22.4772 48.4772 18 54 18Z"
+        android:strokeColor="#0C5755"
+        android:strokeWidth="8" />
+    <path
+        android:pathData="M98 38H30C22.268 38 16 44.268 16 52V96C16 103.732 22.268 110 30 110H98C105.732 110 112 103.732 112 96V52C112 44.268 105.732 38 98 38Z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M16 76H112V96C112 105.333 107.333 110 98 110H30C20.6667 110 16 105.333 16 96V76Z"
+        android:fillColor="#88DEC0" />
+    <path
+        android:pathData="M30 38H98C105.732 38 112 44.268 112 52V96C112 103.732 105.732 110 98 110H30C22.268 110 16 103.732 16 96V52C16 44.268 22.268 38 30 38Z"
+        android:strokeColor="#0C5755"
+        android:strokeWidth="8" />
+    <path
+        android:pathData="M59 55H69C70.3333 55 71 55.6667 71 57V67H81C82.3333 67 83 67.6667 83 69V79C83 80.3333 82.3333 81 81 81H71V91C71 92.3333 70.3333 93 69 93H59C57.6667 93 57 92.3333 57 91V81H47C45.6667 81 45 80.3333 45 79V69C45 67.6667 45.6667 67 47 67H57V57C57 55.6667 57.6667 55 59 55Z"
+        android:fillColor="#F8CE55" />
+</vector>

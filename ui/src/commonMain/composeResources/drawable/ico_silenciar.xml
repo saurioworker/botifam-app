@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Campana tachada para «Silenciar» y «Silenciada» de P21 (D-208(2), D-209(1), sistema-visual §5.2), hecha a partir
+     de docs/specs/05-ui/visual/ico_silenciar.svg. Las rutas de ico_campana van sin cambios dentro de un grupo
+     recortado: el recorte abre un hueco a cada lado de la raya, para que no se funda con el pie de la campana. El
+     hueco es un recorte, no un trazo del color del fondo. La raya va fuera del grupo. Usa el trazo de
+     ico_campana (2,8, D-197), no el 1,8 del resto de ico_*. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group>
+        <clip-path android:pathData="M4.1,0 H24 V19.9 Z M0,4.1 V24 H19.9 Z" />
+        <path android:pathData="M6.5,16.5 V11 A5.5,5.5 0 0 1 17.5,11 V16.5 L19.5,18.5 H4.5 Z"
+            android:strokeColor="#FF000000" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+        <path android:pathData="M10,21.5 H14 M12,3 V5.5"
+            android:strokeColor="#FF000000" android:strokeWidth="2.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+    </group>
+    <path android:pathData="M3.5,3.5 L20.5,20.5"
+        android:strokeColor="#FF000000" android:strokeWidth="2.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+</vector>

@@ -1,0 +1,13 @@
+-- Avisos del botiquín ya notificados (D-089, D-115, ADR-004): «stock:<medicamento>», «pronto:<envase>», «caducado:<envase>».
+CREATE TABLE aviso_notificado (
+    clave TEXT NOT NULL PRIMARY KEY
+);
+
+todas:
+SELECT clave FROM aviso_notificado;
+
+borrarTodas:
+DELETE FROM aviso_notificado;
+
+insertar:
+INSERT INTO aviso_notificado(clave) VALUES (?);

@@ -1,0 +1,34 @@
+-- Medicamentos del botiquín (F003). Umbral en milésimas de unidad (ADR-007); retirada en ms UTC (D-096).
+CREATE TABLE medicamento (
+    id TEXT NOT NULL PRIMARY KEY,
+    grupo_id TEXT NOT NULL REFERENCES grupo(id),
+    nombre TEXT NOT NULL,
+    unidad TEXT NOT NULL,
+    concentracion TEXT,
+    presentacion TEXT,
+    observaciones TEXT,
+    umbral INTEGER,
+    retirado_en INTEGER
+);
+
+todos:
+SELECT * FROM medicamento;
+
+insertar:
+INSERT INTO medicamento(id, grupo_id, nombre, unidad, concentracion, presentacion, observaciones, umbral, retirado_en)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+actualizar:
+UPDATE medicamento SET
+    nombre = :nombre, unidad = :unidad, concentracion = :concentracion, presentacion = :presentacion,
+    observaciones = :observaciones, umbral = :umbral
+WHERE id = :id;
+
+retirar:
+UPDATE medicamento SET retirado_en = :en WHERE id = :id;
+
+reactivar:
+UPDATE medicamento SET retirado_en = NULL WHERE id = :id;
+
+borrar:
+DELETE FROM medicamento WHERE id = :id;

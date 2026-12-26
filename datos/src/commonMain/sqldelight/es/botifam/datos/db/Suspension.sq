@@ -1,0 +1,29 @@
+-- Suspensiones de un tratamiento, incluidas las pasadas (ADR-007, BR-028a). Como máximo una vigente o
+-- programada; lo garantiza el dominio (D-034). `hasta` es la fecha final incluida (D-117); `primera_toma`,
+-- la primera toma tras reanudar un intervalo (D-031); `reanudada_en`, la reanudación manual (D-120).
+CREATE TABLE suspension (
+    id TEXT NOT NULL PRIMARY KEY,
+    tratamiento_id TEXT NOT NULL REFERENCES tratamiento(id) ON DELETE CASCADE,
+    desde INTEGER NOT NULL,
+    hasta TEXT,
+    primera_toma INTEGER,
+    reanudada_en INTEGER
+);
+
+CREATE INDEX suspension_tratamiento ON suspension(tratamiento_id);
+
+todas:
+SELECT * FROM suspension ORDER BY desde;
+
+insertar:
+INSERT INTO suspension VALUES (?, ?, ?, ?, ?, ?);
+
+borrar:
+DELETE FROM suspension WHERE id = :id AND tratamiento_id = :tratamiento_id;
+
+reanudar:
+UPDATE suspension SET reanudada_en = :en, primera_toma = :primera_toma WHERE id = :id AND tratamiento_id = :tratamiento_id;
+
+-- Al eliminar un tratamiento (BR-027a).
+borrarDeTratamiento:
+DELETE FROM suspension WHERE tratamiento_id = :tratamiento_id;

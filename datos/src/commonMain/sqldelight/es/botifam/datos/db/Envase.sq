@@ -1,0 +1,29 @@
+-- Envases (F003, F008). Cantidad en milésimas (ADR-007); caducidad AAAA-MM (ADR-005); instantes en ms UTC.
+CREATE TABLE envase (
+    id TEXT NOT NULL PRIMARY KEY,
+    medicamento_id TEXT NOT NULL REFERENCES medicamento(id) ON DELETE CASCADE,
+    cantidad INTEGER NOT NULL CHECK (cantidad >= 0),
+    caducidad TEXT,
+    alta_en INTEGER NOT NULL,
+    ajustado_en INTEGER,
+    retirado_en INTEGER
+);
+
+CREATE INDEX envase_medicamento ON envase(medicamento_id);
+
+todos:
+SELECT * FROM envase;
+
+de:
+SELECT * FROM envase WHERE medicamento_id = ?;
+
+insertar:
+INSERT INTO envase(id, medicamento_id, cantidad, caducidad, alta_en, ajustado_en, retirado_en)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+actualizar:
+UPDATE envase SET cantidad = :cantidad, caducidad = :caducidad, ajustado_en = :ajustado_en, retirado_en = :retirado_en
+WHERE id = :id;
+
+retirarDe:
+UPDATE envase SET retirado_en = :en WHERE medicamento_id = :medicamento_id AND retirado_en IS NULL;

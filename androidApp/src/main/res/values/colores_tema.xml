@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fondo del rediseño (D-126), también en la pantalla de inicio. -->
+    <color name="fondo">#F6F9F6</color>
+    <!-- Halo del icono en la pantalla de inicio (D-201(1)). -->
+    <color name="halo_inicio">#E7F1EB</color>
+</resources>

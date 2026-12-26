@@ -1,0 +1,10 @@
+-- Versión 4 → 5 (D-160): una toma pospuesta conserva la hora que le daba la pauta como marca interna.
+ALTER TABLE toma ADD COLUMN previsto_pauta INTEGER;
+
+-- Al borrar una toma pospuesta, por cualquier motivo, su marca pasa a toma_borrada para que la ventana no
+-- la regenere en la hora de la pauta (D-160, BR-087).
+CREATE TRIGGER toma_pospuesta_borrada AFTER DELETE ON toma
+WHEN old.previsto_pauta IS NOT NULL
+BEGIN
+    INSERT OR IGNORE INTO toma_borrada(tratamiento_id, previsto) VALUES (old.tratamiento_id, old.previsto_pauta);
+END;

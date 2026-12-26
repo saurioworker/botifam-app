@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generado desde docs/specs/05-ui/iconos/tratamientos.svg (diseño de saurioworker). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <path
+        android:pathData="M95 28H33C25.8203 28 20 33.8203 20 41V99C20 106.18 25.8203 112 33 112H95C102.18 112 108 106.18 108 99V41C108 33.8203 102.18 28 95 28Z"
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#0C5755"
+        android:strokeWidth="8"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M52 98H76"
+        android:strokeColor="#0C5755"
+        android:strokeWidth="8"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M75 16H53C49.134 16 46 19.134 46 23V33C46 36.866 49.134 40 53 40H75C78.866 40 82 36.866 82 33V23C82 19.134 78.866 16 75 16Z"
+        android:fillColor="#88DEC0"
+        android:strokeColor="#0C5755"
+        android:strokeWidth="8"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M55.5147 59.5147L45.6152 69.4142C43.3647 71.6646 42.1004 74.7169 42.1004 77.8995C42.1004 81.0821 43.3647 84.1343 45.6152 86.3848C47.8656 88.6352 50.9178 89.8995 54.1004 89.8995C57.283 89.8995 60.3353 88.6352 62.5857 86.3848L72.4852 76.4853L55.5147 59.5147Z"
+        android:fillColor="#F8CE55" />
+    <path
+        android:pathData="M55.5146 59.5147L65.4141 49.6152C67.6646 47.3648 70.7168 46.1005 73.8994 46.1005C77.082 46.1005 80.1343 47.3648 82.3847 49.6152C84.6351 51.8657 85.8994 54.9179 85.8994 58.1005C85.8994 61.2831 84.6351 64.3353 82.3847 66.5858L72.4852 76.4853L55.5146 59.5147Z"
+        android:fillColor="#88DEC0" />
+    <path
+        android:pathData="M55.5146 59.5147L72.4852 76.4853"
+        android:strokeColor="#0C5755"
+        android:strokeWidth="8" />
+    <path
+        android:pathData="M45.6152 69.4142L65.4142 49.6152C70.1004 44.9289 77.6984 44.9289 82.3847 49.6152C87.071 54.3015 87.071 61.8995 82.3847 66.5858L62.5857 86.3848C57.8994 91.0711 50.3015 91.0711 45.6152 86.3848C40.9289 81.6985 40.9289 74.1005 45.6152 69.4142Z"
+        android:strokeColor="#0C5755"
+        android:strokeWidth="8"
+        android:strokeLineJoin="round" />
+</vector>

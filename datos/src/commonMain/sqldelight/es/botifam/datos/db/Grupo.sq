@@ -1,0 +1,30 @@
+-- Grupo familiar (F001). Horas locales en texto HH:mm (ADR-005).
+-- Las columnas franja_* ya no se usan: la franja es de cada miembro desde la versión 2 (D-146).
+CREATE TABLE grupo (
+    id TEXT NOT NULL PRIMARY KEY,
+    nombre TEXT NOT NULL,
+    franja_activa INTEGER NOT NULL DEFAULT 0,
+    franja_inicio TEXT NOT NULL,
+    franja_fin TEXT NOT NULL,
+    escalado_activo INTEGER NOT NULL DEFAULT 0,
+    escalado_minutos INTEGER NOT NULL,
+    antelacion_caducidad_dias INTEGER NOT NULL
+);
+
+obtener:
+SELECT * FROM grupo LIMIT 1;
+
+insertar:
+INSERT INTO grupo(id, nombre, franja_activa, franja_inicio, franja_fin, escalado_activo, escalado_minutos, antelacion_caducidad_dias)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+actualizar:
+UPDATE grupo SET
+    nombre = :nombre,
+    franja_activa = :franja_activa,
+    franja_inicio = :franja_inicio,
+    franja_fin = :franja_fin,
+    escalado_activo = :escalado_activo,
+    escalado_minutos = :escalado_minutos,
+    antelacion_caducidad_dias = :antelacion_caducidad_dias
+WHERE id = :id;

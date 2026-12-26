@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Traducción automática (de), pendiente de revisión nativa (D-129). -->
+<resources>
+    <string name="canal_recordatorios">Erinnerungen</string>
+    <string name="canal_alarma">Einnahmewecker</string>
+    <string name="canal_vencidas">Überfällige Einnahmen</string>
+    <string name="canal_botiquin">Hausapotheke</string>
+    <string name="aviso_titulo">%1$s · %2$s</string>
+    <string name="aviso_recordatorio">%1$s · %2$s</string>
+    <string name="aviso_vencida_titulo">Offene Einnahme: %1$s · %2$s</string>
+    <string name="aviso_vencida_texto">Wurde %1$s um %2$s eingenommen?</string>
+    <string name="accion_realizada">Eingenommen</string>
+    <string name="accion_omitida">Ausgelassen</string>
+    <string name="alarma_titulo">Zeit für die Einnahme · %1$s</string>
+    <string name="accion_silenciar">Stummschalten</string>
+    <string name="botiquin_stock_titulo">Niedriger Bestand: %1$s</string>
+    <string name="botiquin_stock_texto">Noch %1$s verwendbar.</string>
+    <string name="botiquin_pronto_titulo">Läuft bald ab: %1$s</string>
+    <string name="botiquin_pronto_texto">Eine Packung läuft %1$s ab.</string>
+    <string name="botiquin_caducado_titulo">Packung abgelaufen: %1$s</string>
+    <string name="botiquin_caducado_texto">Sie enthält %1$s, die nicht verwendet werden.</string>
+    <string name="accion_posponer">Verschieben</string>
+</resources>

@@ -1,0 +1,11 @@
+-- Versión 1 → 2 (D-146): la franja de la alarma de toma pasa del grupo a cada miembro.
+-- Cada miembro existente recibe la franja que tenía el grupo; las columnas del grupo quedan sin uso.
+ALTER TABLE miembro ADD COLUMN franja_activa INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE miembro ADD COLUMN franja_inicio TEXT NOT NULL DEFAULT '23:00';
+ALTER TABLE miembro ADD COLUMN franja_fin TEXT NOT NULL DEFAULT '07:00';
+
+UPDATE miembro SET
+    franja_activa = (SELECT g.franja_activa FROM grupo g WHERE g.id = miembro.grupo_id),
+    franja_inicio = (SELECT g.franja_inicio FROM grupo g WHERE g.id = miembro.grupo_id),
+    franja_fin = (SELECT g.franja_fin FROM grupo g WHERE g.id = miembro.grupo_id)
+WHERE EXISTS (SELECT 1 FROM grupo g WHERE g.id = miembro.grupo_id);

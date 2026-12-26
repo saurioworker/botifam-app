@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Traducción automática (en), pendiente de revisión nativa (D-129). -->
+<resources>
+    <string name="canal_recordatorios">Reminders</string>
+    <string name="canal_alarma">Dose alarm</string>
+    <string name="canal_vencidas">Overdue doses</string>
+    <string name="canal_botiquin">Medicines</string>
+    <string name="aviso_titulo">%1$s · %2$s</string>
+    <string name="aviso_recordatorio">%1$s · %2$s</string>
+    <string name="aviso_vencida_titulo">Unresolved dose: %1$s · %2$s</string>
+    <string name="aviso_vencida_texto">Was %1$s taken at %2$s?</string>
+    <string name="accion_realizada">Taken</string>
+    <string name="accion_omitida">Skipped</string>
+    <string name="alarma_titulo">Time for the dose · %1$s</string>
+    <string name="accion_silenciar">Silence</string>
+    <string name="botiquin_stock_titulo">Low stock: %1$s</string>
+    <string name="botiquin_stock_texto">%1$s usable left.</string>
+    <string name="botiquin_pronto_titulo">Expires soon: %1$s</string>
+    <string name="botiquin_pronto_texto">A pack expires in %1$s.</string>
+    <string name="botiquin_caducado_titulo">Expired pack: %1$s</string>
+    <string name="botiquin_caducado_texto">It holds %1$s that will not be used.</string>
+    <string name="accion_posponer">Postpone</string>
+</resources>

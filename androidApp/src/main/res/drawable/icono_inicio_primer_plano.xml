@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Primer plano de icono_inicio (lienzo de 108 dp). La pantalla de inicio del OnePlus de pruebas muestra el lienzo
+     entero recortado con su forma de icono, así que el icono de la app ocupa 90 dp (83 % del halo, como 190 de 228
+     en botifam-look/splash.svg): un cuadrado redondeado con el fondo del icono y, encima, su primer plano a 135 dp,
+     para que sus 72 dp visibles coincidan con esos 90. Con una máscara circular de 72 dp (Pixel), las esquinas del
+     icono quedarían recortadas. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="90dp" android:height="90dp" android:gravity="center">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/ic_launcher_background" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item android:width="135dp" android:height="135dp" android:gravity="center" android:drawable="@drawable/ic_launcher_foreground" />
+</layer-list>

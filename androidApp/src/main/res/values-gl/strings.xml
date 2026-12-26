@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Traducción automática (gl), pendiente de revisión nativa (D-129). -->
+<resources>
+    <string name="canal_recordatorios">Recordatorios</string>
+    <string name="canal_alarma">Alarma de toma</string>
+    <string name="canal_vencidas">Tomas vencidas</string>
+    <string name="canal_botiquin">Caixa de menciñas</string>
+    <string name="aviso_titulo">%1$s · %2$s</string>
+    <string name="aviso_recordatorio">%1$s · %2$s</string>
+    <string name="aviso_vencida_titulo">Toma sen resolver: %1$s · %2$s</string>
+    <string name="aviso_vencida_texto">Tomouse %1$s ás %2$s?</string>
+    <string name="accion_realizada">Feita</string>
+    <string name="accion_omitida">Omitida</string>
+    <string name="alarma_titulo">Hora da toma · %1$s</string>
+    <string name="accion_silenciar">Silenciar</string>
+    <string name="botiquin_stock_titulo">Existencias baixas: %1$s</string>
+    <string name="botiquin_stock_texto">Quedan %1$s utilizables.</string>
+    <string name="botiquin_pronto_titulo">Caduca pronto: %1$s</string>
+    <string name="botiquin_pronto_texto">Un envase caduca en %1$s.</string>
+    <string name="botiquin_caducado_titulo">Envase caducado: %1$s</string>
+    <string name="botiquin_caducado_texto">Conserva %1$s que non se usarán.</string>
+    <string name="accion_posponer">Pospoñer</string>
+</resources>

@@ -1,0 +1,62 @@
+-- Pauta vigente y, como máximo, una programada por tratamiento (D-095, ADR-007).
+-- modalidad: DIARIA, SEMANAL, INTERVALO, CICLO, CALENDARIO (D-148) o A_DEMANDA (D-152). dias_semana: bit 0 = lunes … bit 6 = domingo.
+-- dosis_intervalo en milésimas (ADR-007); primera_toma en ms UTC; ciclo_referencia AAAA-MM-DD.
+CREATE TABLE pauta (
+    id TEXT NOT NULL PRIMARY KEY,
+    tratamiento_id TEXT NOT NULL REFERENCES tratamiento(id) ON DELETE CASCADE,
+    vigente INTEGER NOT NULL,
+    efectiva_desde INTEGER,
+    modalidad TEXT NOT NULL,
+    dias_semana INTEGER,
+    intervalo_minutos INTEGER,
+    dosis_intervalo INTEGER,
+    primera_toma INTEGER,
+    ciclo_dias INTEGER,
+    ciclo_referencia TEXT
+);
+
+CREATE INDEX pauta_tratamiento ON pauta(tratamiento_id);
+
+-- Horarios de una pauta; dia_ciclo es 0 salvo en los ciclos (1..N). La clave impide repetir hora.
+CREATE TABLE horario (
+    pauta_id TEXT NOT NULL REFERENCES pauta(id) ON DELETE CASCADE,
+    dia_ciclo INTEGER NOT NULL DEFAULT 0,
+    hora TEXT NOT NULL,
+    dosis INTEGER NOT NULL CHECK (dosis > 0),
+    PRIMARY KEY (pauta_id, dia_ciclo, hora)
+);
+
+-- Fechas marcadas de una pauta de calendario, AAAA-MM-DD (D-148; migración 2.sqm).
+CREATE TABLE pauta_fecha (
+    pauta_id TEXT NOT NULL REFERENCES pauta(id) ON DELETE CASCADE,
+    fecha TEXT NOT NULL,
+    PRIMARY KEY (pauta_id, fecha)
+);
+
+vigentes:
+SELECT * FROM pauta WHERE vigente = 1;
+
+programadas:
+SELECT * FROM pauta WHERE vigente = 0;
+
+borrarDe:
+DELETE FROM pauta WHERE tratamiento_id = :tratamiento_id AND vigente = :vigente;
+
+hacerVigente:
+UPDATE pauta SET vigente = 1, efectiva_desde = NULL WHERE tratamiento_id = :tratamiento_id AND vigente = 0;
+
+horarios:
+SELECT * FROM horario;
+
+insertarPauta:
+INSERT INTO pauta(id, tratamiento_id, vigente, efectiva_desde, modalidad, dias_semana, intervalo_minutos, dosis_intervalo, primera_toma, ciclo_dias, ciclo_referencia)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+insertarHorario:
+INSERT INTO horario(pauta_id, dia_ciclo, hora, dosis) VALUES (?, ?, ?, ?);
+
+fechas:
+SELECT * FROM pauta_fecha;
+
+insertarFecha:
+INSERT INTO pauta_fecha(pauta_id, fecha) VALUES (?, ?);

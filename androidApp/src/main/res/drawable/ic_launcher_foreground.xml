@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Primer plano del icono adaptativo. Generado desde docs/specs/05-ui/icono/icono.svg (lienzo 512 = 108 dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:pathData="M166.246 270.239L156.001 212.135C152.224 190.718 157.11 168.678 169.584 150.863C182.058 133.048 201.098 120.919 222.516 117.142C243.933 113.366 265.973 118.252 283.788 130.726C301.603 143.2 313.733 162.24 317.509 183.657L327.754 241.761L166.246 270.239Z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M166.246 270.239L327.754 241.761L337.999 299.864C341.776 321.282 336.89 343.322 324.416 361.137C311.942 378.952 292.902 391.081 271.484 394.858C250.067 398.634 228.027 393.748 210.212 381.274C192.397 368.8 180.267 349.76 176.491 328.343L166.246 270.239Z"
+        android:fillColor="#8DDFC0" />
+    <path
+        android:pathData="M200.5,204.3 a11.0,11.0 0 1,0 22.0,0 a11.0,11.0 0 1,0 -22.0,0 Z"
+        android:fillColor="#0B5552" />
+    <path
+        android:pathData="M241.9,197.0 a11.0,11.0 0 1,0 22.0,0 a11.0,11.0 0 1,0 -22.0,0 Z"
+        android:fillColor="#0B5552" />
+    <path
+        android:pathData="M279 365C320.974 365 355 330.974 355 289C355 247.026 320.974 213 279 213C237.026 213 203 247.026 203 289C203 330.974 237.026 365 279 365Z"
+        android:fillColor="#F6C953"
+        android:strokeColor="#0B5552"
+        android:strokeWidth="8" />
+    <path
+        android:pathData="M279 255V289L305 306"
+        android:strokeColor="#0B5552"
+        android:strokeWidth="14"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M183 247C191 246 197 252 198 260C201 293 217 315 245 322C253 324 257 331 254 339C252 346 245 349 237 347C200 337 176 307 173 264C172 255 176 248 183 247Z"
+        android:fillColor="#8DDFC0"
+        android:strokeColor="#0B5552"
+        android:strokeWidth="7"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M325 240C332 237 338 241 343 248C361 271 367 301 350 328C346 335 338 338 331 333C324 329 324 321 328 314C338 297 335 277 322 261C316 253 318 244 325 240Z"
+        android:fillColor="#8DDFC0"
+        android:strokeColor="#0B5552"
+        android:strokeWidth="7"
+        android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono pequeño de las notificaciones: la silueta de ic_launcher_monochrome recortada a su contenido,
+     para que ocupe el cuadro de 24 dp de la barra de estado (el del lanzador lleva el margen de los iconos
+     adaptativos y se veía diminuto). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="316"
+    android:viewportHeight="316">
+    <group android:translateX="-97" android:translateY="-98">
+        <path
+            android:pathData="M166.246 270.239L156.001 212.135C152.224 190.718 157.11 168.678 169.584 150.863C182.058 133.048 201.098 120.919 222.516 117.142C243.933 113.366 265.973 118.252 283.788 130.726C301.603 143.2 313.733 162.24 317.509 183.657L327.754 241.761L166.246 270.239Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="18"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M166.246 270.239L327.754 241.761L337.999 299.864C341.776 321.282 336.89 343.322 324.416 361.137C311.942 378.952 292.902 391.081 271.484 394.858C250.067 398.634 228.027 393.748 210.212 381.274C192.397 368.8 180.267 349.76 176.491 328.343L166.246 270.239Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="18"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M200.5,204.3 a11.0,11.0 0 1,0 22.0,0 a11.0,11.0 0 1,0 -22.0,0 Z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M241.9,197.0 a11.0,11.0 0 1,0 22.0,0 a11.0,11.0 0 1,0 -22.0,0 Z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M203,289 a76,76 0 1,0 152,0 a76,76 0 1,0 -152,0 Z M272,255 L286,255 L286,285.2 L308.8,300.1 L301.2,311.9 L275.2,294.9 L272,290 Z"
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd" />
+    </group>
+</vector>

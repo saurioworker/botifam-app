@@ -1,0 +1,47 @@
+# Integración continua (ADR-008, D-103).
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Permisos mínimos del token del flujo: solo lectura del repositorio (D-230(1)).
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      # Caché de Gradle y validación del wrapper.
+      - uses: gradle/actions/setup-gradle@v5
+
+      # El esquema 1 está congelado (D-135): un cambio de esquema exige una migración, no rehacer 1.db.
+      - name: Esquemas congelados
+        run: cd datos/src/commonMain/sqldelight/databases && sha256sum -c esquemas.sha256
+
+      - name: Build de depuración y de publicación, tests de JVM, migraciones y Lint
+        run: ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease jvmTest verifySqlDelightMigration :androidApp:lintDebug
+
+      - name: Informes de tests y Lint
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informes
+          path: |
+            **/build/reports/
+            **/build/test-results/
+          retention-days: 7
