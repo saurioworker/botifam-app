@@ -42,6 +42,27 @@ kotlin {
     }
 }
 
+// Archivos que los tests de :ui leen como texto (FuentesDePrueba y lecturas con File): se declaran como
+// entradas para que :ui:jvmTest se vuelva a ejecutar cuando solo cambian ellos (issue #65). Las fuentes del
+// propio módulo también, porque un cambio solo de comentarios no cambia lo compilado y src/androidMain no
+// entra en la compilación JVM. Al añadir una lectura nueva en un test, añade aquí su archivo o carpeta.
+// La lista de licencias de release puede no existir (D-233(5)).
+tasks.named<Test>("jvmTest") {
+    inputs.files(
+        layout.projectDirectory.file("../androidApp/licencias-release.txt"),
+        layout.projectDirectory.file("../androidApp/build.gradle.kts"),
+        layout.projectDirectory.file("../androidApp/src/main/AndroidManifest.xml"),
+        layout.projectDirectory.file("../androidApp/src/main/kotlin/es/botifam/avisos/AlarmaActivity.kt"),
+        layout.projectDirectory.file("../androidApp/src/main/kotlin/es/botifam/avisos/AlarmaToma.kt"),
+        layout.projectDirectory.file("../gradle/libs.versions.toml"),
+        layout.projectDirectory.file("../LICENSE"),
+    ).withPropertyName("archivosLeidosFueraDelModulo").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+        layout.projectDirectory.dir("src/commonMain"),
+        layout.projectDirectory.dir("src/androidMain"),
+    ).withPropertyName("fuentesLeidasComoTexto").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // Textos en recursos de Compose (español), no en el código.
 compose.resources {
     packageOfResClass = "es.botifam.ui.recursos"

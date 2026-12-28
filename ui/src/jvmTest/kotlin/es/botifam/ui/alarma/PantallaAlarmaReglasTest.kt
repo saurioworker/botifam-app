@@ -14,7 +14,8 @@ import kotlin.test.fail
  * líneas de estado con icono dibujado (D-209(2)), «Pendiente» neutro con reloj (D-208(4), #46), iconos de los botones
  * (D-208(2)(9)), «Silenciar» con tono y `ico_silenciar` (D-208(2)) y barras del sistema según el tema (D-208(7), #45).
  * Los botones de la tarjeta se reconocen por su acción (`alRealizar`, `alPosponer`, `alOmitir`). Lo que se ve,
- * TalkBack y las barras sobre el bloqueo se comprueban en el móvil (intent.md).
+ * TalkBack y las barras sobre el bloqueo se comprueban en el móvil (intent.md). Del ciclo de alarmas unidas (D-234):
+ * «Cerrar» bloqueado durante el medio segundo sin toques, la capa que consume los toques, el desplazamiento y el anuncio.
  */
 class PantallaAlarmaReglasTest {
     private val alarma by lazy { FuentesDePrueba.leer("alarma/PantallaAlarma.kt") }
@@ -116,6 +117,65 @@ class PantallaAlarmaReglasTest {
         val contenido = Regex("""\bsetContent\s*\{""").find(actividad) ?: fail("Sin setContent en AlarmaActivity")
         assertTrue(bordeABorde.range.first > superOnCreate.range.first, "enableEdgeToEdge() debe ir después de super.onCreate")
         assertTrue(bordeABorde.range.first < contenido.range.first, "enableEdgeToEdge() debe ir antes de setContent")
+    }
+
+    /**
+     * D-234(14), plan (riesgo 8, decisión del usuario del 2026-12-26): «Cerrar» tampoco responde mientras la pantalla no
+     * atiende toques, también con TalkBack, porque no pasa por el ViewModel: cada llamada a `alCerrar()` de
+     * `PantallaAlarma.kt` está condicionada a `sinToques`, en el mismo `BotonTono` o en las tres líneas anteriores.
+     * Escenario «Toques justo después de añadirse una tarjeta» de F010.
+     */
+    @Test
+    fun d234_cerrarNoRespondeDuranteElMedioSegundoSinToques() {
+        val llamadas = Regex("""(?<![\w.])alCerrar\s*\(\s*\)""").findAll(alarma).toList()
+        assertTrue(llamadas.isNotEmpty(), "PantallaAlarma no llama a alCerrar()")
+        val tonos = FuentesDePrueba.llamadas(alarma, "BotonTono").map { b -> alarma.indexOf(b).let { it until it + b.length } to b }
+        for (m in llamadas) {
+            val enTono = tonos.firstOrNull { m.range.first in it.first }?.second
+            val inicioLineas = alarma.lastIndexOf('\n', m.range.first).let { l ->
+                var i = l
+                repeat(3) { if (i > 0) i = alarma.lastIndexOf('\n', i - 1) }
+                maxOf(0, i)
+            }
+            val cerca = alarma.substring(inicioLineas, m.range.last + 1)
+            assertTrue(
+                "sinToques" in (enTono ?: "") || "sinToques" in cerca,
+                "alCerrar() no está condicionado a sinToques:\n${enTono ?: cerca}",
+            )
+        }
+    }
+
+    /**
+     * Escenario «Toques justo después de añadirse una tarjeta» de F010: una capa por encima de la pantalla consume los
+     * toques de puntero (`pointerInput`) mientras `sinToques`. También D-234(5), (14).
+     */
+    @Test
+    fun d234_unaCapaConsumeLosToquesMientrasLaPantallaNoLosAtiende() {
+        assertTrue("sinToques" in alarma, "PantallaAlarma no usa estado.sinToques")
+        assertTrue(Regex("""\bpointerInput\s*\(""").containsMatchIn(alarma), "PantallaAlarma no tiene una capa que consuma los toques")
+    }
+
+    /**
+     * Escenario «Llega otra alarma con la pantalla abierta» de F010: la lista se desplaza hasta `desplazarA` con
+     * `animateScrollToItem` y avisa al ViewModel al terminar (`desplazado(`). También D-234(4), (5).
+     */
+    @Test
+    fun d234_laListaSeDesplazaHastaLaTarjetaQueLlega() {
+        assertTrue("desplazarA" in alarma, "PantallaAlarma no usa estado.desplazarA")
+        assertTrue(Regex("""\banimateScrollToItem\s*\(""").containsMatchIn(alarma), "PantallaAlarma no desplaza la lista")
+        assertTrue(Regex("""\.desplazado\s*\(""").containsMatchIn(alarma), "PantallaAlarma no avisa de que terminó el desplazamiento")
+    }
+
+    /**
+     * Parte comprobable en la fuente del escenario «TalkBack anuncia una alarma nueva en la pantalla» de F010: el
+     * anuncio va en una región viva educada (`LiveRegionMode.Polite`), que no mueve el foco, con el texto
+     * `alarma_nueva_anuncio`. También D-234(6), UX-29.
+     */
+    @Test
+    fun d234_lasTarjetasNuevasSeAnuncianSinMoverElFoco() {
+        assertTrue("LiveRegionMode.Polite" in alarma, "PantallaAlarma no anuncia con una región viva educada")
+        assertTrue("alarma_nueva_anuncio" in alarma, "PantallaAlarma no usa el texto alarma_nueva_anuncio")
+        assertTrue(Regex("""\.anuncio\b""").containsMatchIn(alarma), "PantallaAlarma no usa estado.anuncio")
     }
 
     /** Botón (tipo y bloque) de la tarjeta cuyo `onClick` es [accion]. */

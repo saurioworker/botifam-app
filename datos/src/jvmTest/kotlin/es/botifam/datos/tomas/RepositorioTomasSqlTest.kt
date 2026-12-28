@@ -121,8 +121,66 @@ class RepositorioTomasSqlTest {
         assertTrue(repo.todas().none { it.previsto == pendiente.previsto })
         assertEquals(listOf(pendiente.tratamientoId to pendiente.previsto), repo.marcasEliminadas())
         val otra = Instant.parse("2026-11-20T10:00:00Z")
-        repo.moverMarca(pendiente.tratamientoId, pendiente.previsto, otra)
+        repo.moverMarcas(mapOf((pendiente.tratamientoId to pendiente.previsto) to otra))
         assertEquals(listOf(pendiente.tratamientoId to otra), repo.marcasEliminadas())
+    }
+
+    @Test
+    fun cambiarHorasPautaAfectaATomasResueltasYAdmiteNulo() = runTest {
+        crear(Pauta.HorariosDiarios(listOf(Horario(LocalTime(8, 0), Cantidad(1000)), Horario(LocalTime(20, 0), Cantidad(1000)))))
+        gestion.actualizarVentana()
+        val (realizada, omitida) = repo.todas().sortedBy { it.previsto }.take(2)
+        repo.resolver(realizada.copy(estado = EstadoToma.Realizada, horaReal = reloj.ahora()), emptyList(), emptyList(), null)
+        repo.resolver(omitida.copy(estado = EstadoToma.Omitida), emptyList(), emptyList(), null)
+        val una = Instant.parse("2026-11-14T09:00:00Z")
+        val otra = Instant.parse("2026-11-14T21:00:00Z")
+        repo.cambiarHorasPauta(mapOf(realizada.id to una, omitida.id to otra, "no-existe" to una))
+        assertEquals(una, repo.todas().single { it.id == realizada.id }.previstoPauta)
+        assertEquals(otra, repo.todas().single { it.id == omitida.id }.previstoPauta)
+        assertEquals(realizada.previsto, repo.todas().single { it.id == realizada.id }.previsto)
+        assertEquals(EstadoToma.Omitida, repo.todas().single { it.id == omitida.id }.estado)
+        repo.cambiarHorasPauta(mapOf(realizada.id to null))
+        assertEquals(null, repo.todas().single { it.id == realizada.id }.previstoPauta)
+    }
+
+    @Test
+    fun moverMarcasNoPierdeUnaMarcaCuyoDestinoEsElOrigenDeOtra() = runTest {
+        crear(Pauta.HorariosDiarios(listOf(Horario(LocalTime(20, 0), Cantidad(1000)))))
+        val t = tratamientos.todos().single().id
+        val once = Instant.parse("2026-11-15T10:00:00Z")
+        val doce = Instant.parse("2026-11-15T11:00:00Z")
+        val trece = Instant.parse("2026-11-15T12:00:00Z")
+        db.tomaBorradaQueries.marcar(t, once.toEpochMilliseconds())
+        db.tomaBorradaQueries.marcar(t, doce.toEpochMilliseconds())
+        repo.moverMarcas(mapOf((t to once) to doce, (t to doce) to trece))
+        assertEquals(setOf(t to doce, t to trece), repo.marcasEliminadas().toSet())
+    }
+
+    @Test
+    fun quitarMarcasQuitaSoloLasIndicadas() = runTest {
+        crear(Pauta.HorariosDiarios(listOf(Horario(LocalTime(20, 0), Cantidad(1000)))))
+        crear(Pauta.HorariosDiarios(listOf(Horario(LocalTime(20, 0), Cantidad(1000)))))
+        val (t, u) = tratamientos.todos().map { it.id }
+        val once = Instant.parse("2026-11-15T10:00:00Z")
+        val doce = Instant.parse("2026-11-15T11:00:00Z")
+        listOf(t to once, t to doce, u to once).forEach { (id, i) -> db.tomaBorradaQueries.marcar(id, i.toEpochMilliseconds()) }
+        // La de otro tratamiento con la misma hora se conserva; la que no existe se ignora.
+        repo.quitarMarcas(listOf(t to once, u to doce))
+        assertEquals(setOf(t to doce, u to once), repo.marcasEliminadas().toSet())
+        repo.quitarMarcas(emptyList())
+        assertEquals(2, repo.marcasEliminadas().size)
+    }
+
+    @Test
+    fun eliminarUnaTomaRealizadaConHoraDeLaPautaDejaSuMarca() = runTest {
+        crear(Pauta.HorariosDiarios(listOf(Horario(LocalTime(8, 0), Cantidad(1000)))))
+        gestion.actualizarVentana()
+        val primera = repo.todas().minBy { it.previsto }
+        repo.resolver(primera.copy(estado = EstadoToma.Realizada, horaReal = reloj.ahora()), emptyList(), emptyList(), null)
+        val pauta = Instant.parse("2026-11-14T08:00:00Z")
+        repo.cambiarHorasPauta(mapOf(primera.id to pauta))
+        repo.eliminar(listOf(primera.id), emptySet())
+        assertEquals(listOf(primera.tratamientoId to pauta), repo.marcasEliminadas())
     }
 
     @Test
@@ -150,6 +208,42 @@ class RepositorioTomasSqlTest {
         assertEquals(2, repo.todas().size)
         gestion.volverAPendiente(primera.id)
         assertEquals(listOf(primera.id), repo.todas().map { it.id })
+    }
+
+    @Test
+    fun moverPendientesIntercambiaDosInstantesSinRomperLaUnicidadYConservaLosDatos() = runTest {
+        crear(Pauta.HorariosDiarios(listOf(Horario(LocalTime(8, 0), Cantidad(1000)), Horario(LocalTime(20, 0), Cantidad(500)))))
+        gestion.actualizarVentana()
+        val (a, b) = repo.todas().sortedBy { it.previsto }.drop(2).take(2)
+        repo.cambiarApunte(a.id, "nota")
+        val pauta = Instant.parse("2026-11-15T07:00:00Z")
+        // El destino de cada una es el origen de la otra (D-239(1)).
+        repo.moverPendientes(mapOf(a.id to (b.previsto to pauta), b.id to (a.previsto to null)))
+        val movidaA = repo.todas().single { it.id == a.id }
+        val movidaB = repo.todas().single { it.id == b.id }
+        assertEquals(b.previsto, movidaA.previsto)
+        assertEquals(pauta, movidaA.previstoPauta)
+        assertEquals(a.dosis, movidaA.dosis)
+        assertEquals("nota", movidaA.apunte)
+        assertEquals(EstadoToma.Pendiente, movidaA.estado)
+        assertEquals(a.previsto, movidaB.previsto)
+        assertEquals(null, movidaB.previstoPauta)
+        assertEquals(b.dosis, movidaB.dosis)
+        assertEquals(6, repo.todas().size)
+    }
+
+    @Test
+    fun moverPendientesIgnoraLasResueltasYLosIdsQueNoExisten() = runTest {
+        crear(Pauta.HorariosDiarios(listOf(Horario(LocalTime(8, 0), Cantidad(1000)), Horario(LocalTime(20, 0), Cantidad(1000)))))
+        gestion.actualizarVentana()
+        val (resuelta, pendiente) = repo.todas().sortedBy { it.previsto }.take(2)
+        repo.resolver(resuelta.copy(estado = EstadoToma.Omitida), emptyList(), emptyList(), null)
+        val destino = Instant.parse("2026-11-14T15:00:00Z")
+        val otro = Instant.parse("2026-11-14T16:00:00Z")
+        repo.moverPendientes(mapOf(resuelta.id to (otro to null), pendiente.id to (destino to null), "no-existe" to (otro to null)))
+        assertEquals(resuelta.previsto, repo.todas().single { it.id == resuelta.id }.previsto)
+        assertEquals(destino, repo.todas().single { it.id == pendiente.id }.previsto)
+        assertTrue(repo.todas().none { it.previsto.toEpochMilliseconds() < 0 })
     }
 
     @Test

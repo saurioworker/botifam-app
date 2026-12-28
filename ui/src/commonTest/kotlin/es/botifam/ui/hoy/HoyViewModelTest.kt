@@ -39,7 +39,10 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.toInstant
 
-/** Diseño interno del detalle de una toma (P05): seguimiento de la fila abierta y rechazo tras un diálogo (D-199(3)). */
+/**
+ * Diseño interno del detalle de una toma (P05): seguimiento de la fila abierta y rechazo tras un diálogo (D-199(3)); y
+ * hojas de Hoy que no cambian con un cambio de zona (D-238(1)).
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HoyViewModelTest {
     private val madrid = TimeZone.of("Europe/Madrid")
@@ -47,8 +50,9 @@ class HoyViewModelTest {
 
     private val reloj = object : Reloj {
         var instante: Instant = en(14, 10)
+        var tz: TimeZone = madrid
         override fun ahora() = instante
-        override fun zona() = madrid
+        override fun zona() = tz
     }
 
     private val planMain = TestCoroutineScheduler()
@@ -73,7 +77,7 @@ class HoyViewModelTest {
         r.tomas.insertarSiFaltan(listOf(Toma("toma", "t", en(14, 9), Cantidad.de(1), "comprimido")))
         assertEquals(GestionTomas.Resultado.Hecho, r.gestionTomas.realizar("toma", en(14, 9), quedan))
         reloj.instante = ahora
-        val vm = HoyViewModel(r.gestionTomas, r.gestionTratamientos, r.gestionMiembros, r.gestionBotiquin, r.ajustes, MutableStateFlow(null), madrid)
+        val vm = HoyViewModel(r.gestionTomas, r.gestionTratamientos, r.gestionMiembros, r.gestionBotiquin, r.ajustes, MutableStateFlow(null))
         backgroundScope.launch { vm.estado.collect {} }
         return vm
     }
@@ -111,5 +115,65 @@ class HoyViewModelTest {
         assertNull(d.reversion)
         assertEquals(EstadoToma.Realizada, r.tomasActuales.value.single { it.id == "toma" }.estado)
         assertEquals(antes, existencias(r))
+    }
+
+    /** Paracetamol de Ana del día 14 con su toma de las 09:00 pendiente y Hoy abierto a las 10:00. */
+    private suspend fun TestScope.pendienteDeLas9(r: RepositoriosEnMemoria): HoyViewModel {
+        ConfiguracionInicial(r.grupo, r.ids).completar("Familia", "Ana")
+        r.gestionBotiquin.crear(DatosMedicamento.crear("Paracetamol", "comprimido", "1 g", "", "", "").first!!)
+        val med = r.medicamentosActuales.value.single()
+        val miembro = r.miembrosActuales.value.single()
+        r.botiquin.insertarEnvase(Envase("E", med.id, Cantidad.de(20), YearMonth(2027, 6), en(1, 9)))
+        r.tratamientos.insertar(
+            Tratamiento("t", miembro.id, med.id, LocalDate(2026, 11, 14), pauta = Pauta.HorariosDiarios(listOf(Horario(LocalTime(9, 0), Cantidad.de(1))))),
+        )
+        r.tomas.insertarSiFaltan(listOf(Toma("toma", "t", en(14, 9), Cantidad.de(1), "comprimido")))
+        reloj.instante = en(14, 10)
+        val vm = HoyViewModel(r.gestionTomas, r.gestionTratamientos, r.gestionMiembros, r.gestionBotiquin, r.ajustes, MutableStateFlow(null))
+        backgroundScope.launch { vm.estado.collect {} }
+        return vm
+    }
+
+    /** D-238(1): la hoja de omitir no lleva hora, así que un cambio de zona no cambia su fecha ni su hora. */
+    @Test
+    fun laHojaDeOmitirNoCambiaConUnCambioDeZona() = runTest(UnconfinedTestDispatcher(TestCoroutineScheduler())) {
+        val r = RepositoriosEnMemoria(reloj)
+        val vm = pendienteDeLas9(r)
+        vm.abrir(assertNotNull(vm.estado.value.porId["toma"]), realizar = false)
+        val antes = assertNotNull(vm.hoja.value)
+
+        reloj.tz = TimeZone.of("UTC-02:00")
+        r.gestionTomas.recolocarPorCambioDeZona(madrid)
+
+        val despues = assertNotNull(vm.hoja.value, "la hoja sigue abierta")
+        assertEquals(antes.fecha, despues.fecha)
+        assertEquals(antes.hora, despues.hora)
+    }
+
+    /** Una señal sin cambio de zona (la misma que ya vio el ViewModel) no toca la hoja de registro abierta. */
+    @Test
+    fun unaSenalSinCambioDeZonaNoCambiaLaHojaDeRegistro() = runTest(UnconfinedTestDispatcher(TestCoroutineScheduler())) {
+        val r = RepositoriosEnMemoria(reloj)
+        val vm = pendienteDeLas9(r)
+        vm.abrir(assertNotNull(vm.estado.value.porId["toma"]), realizar = true)
+        vm.editar { it.copy(hora = LocalTime(9, 30)) }
+
+        r.gestionTomas.recolocarPorCambioDeZona(madrid)
+
+        assertEquals(LocalTime(9, 30), assertNotNull(vm.hoja.value).hora)
+    }
+
+    /** `Estado.zona` sigue la zona del dispositivo tras el cambio, para que la pantalla se dibuje de nuevo (D-238(1)(4)). */
+    @Test
+    fun elEstadoLlevaLaZonaNuevaTrasElCambio() = runTest(UnconfinedTestDispatcher(TestCoroutineScheduler())) {
+        val r = RepositoriosEnMemoria(reloj)
+        val vm = pendienteDeLas9(r)
+        assertEquals(madrid, vm.estado.value.zona)
+        val nueva = TimeZone.of("UTC-02:00")
+
+        reloj.tz = nueva
+        r.gestionTomas.recolocarPorCambioDeZona(madrid)
+
+        assertEquals(nueva, vm.estado.value.zona)
     }
 }

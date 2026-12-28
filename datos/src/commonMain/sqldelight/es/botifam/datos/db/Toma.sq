@@ -43,9 +43,14 @@ UPDATE toma SET estado = :estado, hora_real = :hora_real, stock_indicado = :stoc
 cambiarPrevisto:
 UPDATE toma SET previsto = :previsto, previsto_pauta = :previsto_pauta WHERE id = :id AND estado = 'Pendiente';
 
--- Un cambio de pauta borra las marcas de tomas pospuestas desde su entrada en vigor (D-160, F009).
+-- Un cambio de pauta borra las marcas de tomas pospuestas desde su entrada en vigor (D-160, F009), y también la hora
+-- de la pauta que dejó un cambio de zona en tomas de cualquier estado, que deja de excluir su horario (D-231(4)).
 quitarMarcasPospuestasDesde:
 UPDATE toma SET previsto_pauta = NULL WHERE tratamiento_id = :tratamiento_id AND previsto_pauta >= :desde;
+
+-- Hora de la pauta en la zona actual de una toma en cualquier estado, tras un cambio de zona (D-231).
+cambiarPrevistoPauta:
+UPDATE toma SET previsto_pauta = :previsto_pauta WHERE id = :id;
 
 cambiarApunte:
 UPDATE toma SET apunte = :apunte WHERE id = :id;

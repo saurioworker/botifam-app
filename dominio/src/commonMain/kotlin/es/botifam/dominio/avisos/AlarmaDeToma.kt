@@ -38,6 +38,20 @@ data class EstadoTomaAlarma(val toma: Toma, val estado: EstadoEnAlarma)
  */
 data class RevisionAlarma(val pendientes: List<TomaEnAlarma>, val silenciar: Boolean)
 
+/**
+ * Tarjeta de la pantalla de alarma: la toma con la hora con que se listó y el instante de la alarma a la que
+ * pertenece ahora (D-234(1), (8), (11)). Si una toma pospuesta vuelve a sonar, pasa a la alarma nueva.
+ */
+data class TomaEnPantalla(val toma: TomaEnAlarma, val alarma: Instant)
+
+/**
+ * Resultado de añadir una alarma a la pantalla (D-234(4), (8)).
+ * @property mostradas la lista nueva, en orden de llegada.
+ * @property nuevas ids de las tomas añadidas al final, en el orden de `pendientes`.
+ * @property vueltas ids de las tomas que ya tenían tarjeta y vuelven a sonar en su sitio, con la hora y la alarma nuevas.
+ */
+data class AlarmaAnadida(val mostradas: List<TomaEnPantalla>, val nuevas: List<String>, val vueltas: List<String>)
+
 /** Reglas de la alarma de toma ya publicada (BR-096, BR-097, D-178). Funciones puras. */
 object AlarmaDeToma {
     /**
@@ -127,4 +141,41 @@ object AlarmaDeToma {
     /** «Cerrar» en lugar de «Silenciar» (D-178(3), (6)): silenciada, o ninguna tarjeta `Pendiente`. */
     fun puedeCerrar(silenciada: Boolean, estados: List<EstadoEnAlarma>): Boolean =
         silenciada || estados.none { it is EstadoEnAlarma.Pendiente }
+
+    /**
+     * Añade a `mostradas` las `pendientes` de la alarma de `alarma` (ya filtradas con [alAbrir], D-234(9)). Una toma
+     * sin tarjeta se añade al final. Una toma con tarjeta y otra hora listada se sustituye en su sitio por
+     * `TomaEnPantalla(pendiente, alarma)` (D-234(8)). Una con la misma hora listada no cambia. No quita ninguna tarjeta.
+     */
+    fun anadir(mostradas: List<TomaEnPantalla>, alarma: Instant, pendientes: List<TomaEnAlarma>): AlarmaAnadida {
+        val lista = mostradas.toMutableList()
+        val nuevas = mutableListOf<String>()
+        val vueltas = mutableListOf<String>()
+        for (p in pendientes) {
+            val i = lista.indexOfFirst { it.toma.tomaId == p.tomaId }
+            when {
+                i < 0 -> {
+                    lista += TomaEnPantalla(p, alarma)
+                    nuevas += p.tomaId
+                }
+                lista[i].toma.previsto != p.previsto -> {
+                    lista[i] = TomaEnPantalla(p, alarma)
+                    vueltas += p.tomaId
+                }
+            }
+        }
+        return AlarmaAnadida(lista, nuevas, vueltas)
+    }
+
+    /** Rótulo «Silenciada» con varias alarmas (D-234(11)): `alarmas` no está vacía y todas están en `silenciadas`. */
+    fun silenciadaEnPantalla(alarmas: Collection<Instant>, silenciadas: Set<Instant>): Boolean =
+        alarmas.isNotEmpty() && alarmas.all { it in silenciadas }
+
+    /**
+     * «Cerrar» con varias alarmas (D-234(11), D-178(3), (6)): agrupadas por alarma, cada una está en `silenciadas`
+     * o no tiene ninguna tarjeta `Pendiente`. Con una sola alarma equivale a [puedeCerrar].
+     * @param tarjetas instante de la alarma y estado de cada tarjeta presente.
+     */
+    fun puedeCerrarPantalla(tarjetas: List<Pair<Instant, EstadoEnAlarma>>, silenciadas: Set<Instant>): Boolean =
+        tarjetas.groupBy({ it.first }, { it.second }).all { (alarma, estados) -> puedeCerrar(alarma in silenciadas, estados) }
 }

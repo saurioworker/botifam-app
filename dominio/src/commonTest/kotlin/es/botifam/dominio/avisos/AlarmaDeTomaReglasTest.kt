@@ -20,8 +20,8 @@ import kotlinx.datetime.toInstant
 
 /**
  * Tests de reglas de la alarma de toma ya publicada (`AlarmaDeToma`): qué tarjetas abre la pantalla, el estado
- * de cada una, qué sigue en la notificación y cuándo se silencia, y «Cerrar» (BR-096, BR-097, D-178).
- * Escenarios de F010.
+ * de cada una, qué sigue en la notificación y cuándo se silencia, y «Cerrar» (BR-096, BR-097, D-178). Con varias
+ * alarmas en la pantalla: añadir tarjetas, rótulo «Silenciada» y «Cerrar» (D-234). Escenarios de F010.
  *
  * El nombre de la clase no es `AlarmaDeTomaReglasTest` porque ya existe una clase con ese nombre en
  * `PlanAvisosReglasTest.kt` (tests de la franja y el escalado de `PlanAvisos`).
@@ -387,5 +387,196 @@ class AlarmaDeTomaPublicadaReglasTest {
     @Test
     fun br096_sinTarjetasSeOfreceCerrar() {
         assertTrue(AlarmaDeToma.puedeCerrar(false, emptyList()))
+    }
+
+    // ---------- Varias alarmas en la pantalla: anadir, silenciadaEnPantalla y puedeCerrarPantalla (D-234) ----------
+
+    /** Alarmas de las 03:00 y de las 03:30 del sábado 14-11. */
+    private val a300 = en(14, 3)
+    private val a330 = en(14, 3, 30)
+    private val luis330 = TomaEnAlarma("l", a330)
+    private val pedro330 = TomaEnAlarma("p", a330)
+    private fun enPantalla(toma: TomaEnAlarma, alarma: Instant) = TomaEnPantalla(toma, alarma)
+
+    /**
+     * Escenario «Llega otra alarma con la pantalla abierta» de F010: la tarjeta de Luis (03:30) se añade al final,
+     * debajo de la de Ana (03:00), y cuenta como nueva. También D-234(1), (4).
+     */
+    @Test
+    fun br097_unaAlarmaQueLlegaConLaPantallaAbiertaAnadeSuTarjetaAlFinal() {
+        assertEquals(
+            AlarmaAnadida(listOf(enPantalla(enA, a300), enPantalla(luis330, a330)), nuevas = listOf("l"), vueltas = emptyList()),
+            AlarmaDeToma.anadir(listOf(enPantalla(enA, a300)), a330, listOf(luis330)),
+        )
+    }
+
+    /**
+     * Escenario «Tocar una notificación abre todas las alarmas» de F010: al abrir, desde una pantalla vacía, las
+     * tarjetas de las 03:00 y de las 03:30 quedan en el orden en que se añaden sus alarmas. También D-234(1), (4).
+     */
+    @Test
+    fun d234_alAbrirConVariasAlarmasLasTarjetasSiguenElOrdenDeSusAlarmas() {
+        val primera = AlarmaDeToma.anadir(emptyList(), a300, listOf(enA))
+        val segunda = AlarmaDeToma.anadir(primera.mostradas, a330, listOf(luis330))
+        assertEquals(listOf("a"), primera.nuevas)
+        assertEquals(listOf(enPantalla(enA, a300), enPantalla(luis330, a330)), segunda.mostradas)
+    }
+
+    /** D-234(4): las tomas de una alarma que llega se añaden al final en el orden de su notificación. También BR-097. */
+    @Test
+    fun d234_lasTomasDeUnaAlarmaQueLlegaSeAnadenEnSuOrden() {
+        val r = AlarmaDeToma.anadir(listOf(enPantalla(enA, a300)), a330, listOf(pedro330, luis330))
+        assertEquals(listOf("a", "p", "l"), r.mostradas.map { it.toma.tomaId })
+        assertEquals(listOf("p", "l"), r.nuevas)
+    }
+
+    /**
+     * Escenario «Una toma pospuesta vuelve a sonar con su tarjeta en la pantalla» de F010: Ana (03:00), pospuesta a
+     * las 03:30, vuelve a sonar; su única tarjeta sigue en su sitio, con la hora y la alarma nuevas, y cuenta como
+     * vuelta, no como nueva. También D-234(8).
+     */
+    @Test
+    fun d234_unaTomaPospuestaQueVuelveASonarConservaSuSitio() {
+        val anaPospuesta = TomaEnAlarma("a", a330)
+        assertEquals(
+            AlarmaAnadida(listOf(enPantalla(anaPospuesta, a330), enPantalla(enL, a300)), nuevas = emptyList(), vueltas = listOf("a")),
+            AlarmaDeToma.anadir(listOf(enPantalla(enA, a300), enPantalla(enL, a300)), a330, listOf(anaPospuesta)),
+        )
+    }
+
+    /** D-234(8): en una misma alarma puede volver una toma pospuesta y llegar otra nueva; cada toma tiene una sola tarjeta. */
+    @Test
+    fun d234_enUnaMismaAlarmaPuedenVolverUnasTomasYLlegarOtras() {
+        val anaPospuesta = TomaEnAlarma("a", a330)
+        assertEquals(
+            AlarmaAnadida(
+                listOf(enPantalla(anaPospuesta, a330), enPantalla(enL, a300), enPantalla(pedro330, a330)),
+                nuevas = listOf("p"), vueltas = listOf("a"),
+            ),
+            AlarmaDeToma.anadir(listOf(enPantalla(enA, a300), enPantalla(enL, a300)), a330, listOf(anaPospuesta, pedro330)),
+        )
+    }
+
+    /** D-234(8): volver a leer una alarma que ya está en la pantalla, con las mismas horas listadas, no la cambia. */
+    @Test
+    fun d234_unaAlarmaQueYaEstaEnLaPantallaNoLaCambia() {
+        val mostradas = listOf(enPantalla(enA, a300), enPantalla(luis330, a330))
+        assertEquals(AlarmaAnadida(mostradas, emptyList(), emptyList()), AlarmaDeToma.anadir(mostradas, a330, listOf(luis330)))
+    }
+
+    /**
+     * Escenario «Vence la toma de una alarma mientras otra suena con la pantalla abierta» de F010: retirada la
+     * notificación de las 03:00, volver a leer la de las 03:30 no quita la tarjeta de Ana. También D-234(9).
+     */
+    @Test
+    fun d234_anadirUnaAlarmaNoQuitaLasTarjetasDeOtras() {
+        val mostradas = listOf(enPantalla(enA, a300), enPantalla(luis330, a330))
+        assertEquals(mostradas, AlarmaDeToma.anadir(mostradas, a330, listOf(luis330)).mostradas)
+        assertEquals(mostradas, AlarmaDeToma.anadir(mostradas, a330, emptyList()).mostradas)
+    }
+
+    /**
+     * Escenario «Tocar una notificación abre todas las alarmas», ejemplo silenciada/silenciada, de F010: la pantalla
+     * indica «Silenciada». También D-234(11).
+     */
+    @Test
+    fun d234_conTodasLasAlarmasDeLaPantallaSilenciadasSeIndicaSilenciada() {
+        assertTrue(AlarmaDeToma.silenciadaEnPantalla(listOf(a300, a330), setOf(a300, a330)))
+    }
+
+    /**
+     * Escenarios «Tocar una notificación abre todas las alarmas», ejemplo silenciada/sonando, «Llega otra alarma con
+     * la pantalla silenciada» y «Una alarma silenciada desde su notificación y otra sonando» de F010: con una alarma
+     * sonando, la pantalla no indica «Silenciada». También D-234(3), (11).
+     */
+    @Test
+    fun d234_conUnaAlarmaDeLaPantallaSonandoNoSeIndicaSilenciada() {
+        assertFalse(AlarmaDeToma.silenciadaEnPantalla(listOf(a300, a330), setOf(a300)))
+    }
+
+    /** Escenario «Tocar una notificación abre todas las alarmas», ejemplo sonando/sonando, de F010. También D-234(11). */
+    @Test
+    fun d234_conTodasLasAlarmasSonandoNoSeIndicaSilenciada() {
+        assertFalse(AlarmaDeToma.silenciadaEnPantalla(listOf(a300, a330), emptySet()))
+    }
+
+    /** D-234(11): sin alarmas en la pantalla no se indica «Silenciada», aunque haya otras silenciadas. */
+    @Test
+    fun d234_sinAlarmasEnLaPantallaNoSeIndicaSilenciada() {
+        assertFalse(AlarmaDeToma.silenciadaEnPantalla(emptyList(), setOf(a300)))
+    }
+
+    /** D-234(11): una alarma silenciada que no está en la pantalla no cuenta para el rótulo. */
+    @Test
+    fun d234_unaAlarmaSilenciadaQueNoEstaEnLaPantallaNoCuenta() {
+        assertFalse(AlarmaDeToma.silenciadaEnPantalla(listOf(a330), setOf(a300)))
+    }
+
+    private val pendiente = EstadoEnAlarma.Pendiente(true)
+
+    /**
+     * Escenarios «Tocar una notificación abre todas las alarmas», ejemplo silenciada/silenciada, y «Silenciar en la
+     * pantalla silencia todas las alarmas que muestra» de F010: el botón fijo es «Cerrar». También D-234(11), D-178(3).
+     */
+    @Test
+    fun d234_conTodasLasAlarmasSilenciadasSeOfreceCerrar() {
+        assertTrue(AlarmaDeToma.puedeCerrarPantalla(listOf(a300 to pendiente, a330 to pendiente), setOf(a300, a330)))
+    }
+
+    /**
+     * Escenarios «Tocar una notificación abre todas las alarmas», ejemplo silenciada/sonando, «Llega otra alarma con
+     * la pantalla silenciada» y «Una alarma silenciada desde su notificación y otra sonando» de F010: el botón fijo
+     * es «Silenciar». También D-234(3), (11).
+     */
+    @Test
+    fun d234_conUnaAlarmaSonandoConTomasPendientesNoSeOfreceCerrar() {
+        assertFalse(AlarmaDeToma.puedeCerrarPantalla(listOf(a300 to pendiente, a330 to pendiente), setOf(a300)))
+    }
+
+    /** Escenario «Tocar una notificación abre todas las alarmas», ejemplo sonando/sonando, de F010. También D-234(11). */
+    @Test
+    fun d234_conTodasLasAlarmasSonandoNoSeOfreceCerrar() {
+        assertFalse(AlarmaDeToma.puedeCerrarPantalla(listOf(a300 to pendiente, a330 to pendiente), emptySet()))
+    }
+
+    /** D-234(11): una alarma con todas sus tomas resueltas y otra silenciada ofrecen «Cerrar». También D-178(3). */
+    @Test
+    fun d234_unaAlarmaResueltaYOtraSilenciadaOfrecenCerrar() {
+        assertTrue(AlarmaDeToma.puedeCerrarPantalla(listOf(a300 to EstadoEnAlarma.Realizada(en(14, 3, 32)), a330 to pendiente), setOf(a330)))
+    }
+
+    /**
+     * Escenario «Resolver por otra vía una toma de una de las alarmas de la pantalla» de F010: la de las 03:00 queda
+     * silenciada y resuelta, pero la de las 03:30 suena con su toma pendiente; el botón fijo es «Silenciar».
+     * También D-234(10), (11).
+     */
+    @Test
+    fun d234_resueltaPorOtraViaUnaAlarmaYOtraSonandoNoSeOfreceCerrar() {
+        assertFalse(AlarmaDeToma.puedeCerrarPantalla(listOf(a300 to EstadoEnAlarma.Realizada(en(14, 3, 32)), a330 to pendiente), setOf(a300)))
+    }
+
+    /** D-234(11), D-178(6): una toma pospuesta cuenta como resuelta en su alarma, también con varias alarmas. */
+    @Test
+    fun d234_unaPospuestaCuentaComoResueltaEnSuAlarma() {
+        assertTrue(AlarmaDeToma.puedeCerrarPantalla(listOf(a300 to EstadoEnAlarma.Pospuesta(en(14, 4)), a330 to EstadoEnAlarma.Omitida), emptySet()))
+    }
+
+    /** D-234(11): con una sola alarma, «Cerrar» se decide como hasta ahora (D-178(3), (6)). También BR-096. */
+    @Test
+    fun d234_conUnaSolaAlarmaCerrarSeDecideComoAntes() {
+        val casos = listOf(
+            listOf<EstadoEnAlarma>(pendiente),
+            listOf(EstadoEnAlarma.Pendiente(false), EstadoEnAlarma.Omitida),
+            listOf(EstadoEnAlarma.Realizada(en(14, 3, 2))),
+            listOf(EstadoEnAlarma.Pospuesta(en(14, 4)), pendiente),
+            emptyList(),
+        )
+        for (estados in casos) for (silenciada in listOf(true, false)) {
+            assertEquals(
+                AlarmaDeToma.puedeCerrar(silenciada, estados),
+                AlarmaDeToma.puedeCerrarPantalla(estados.map { a300 to it }, if (silenciada) setOf(a300) else emptySet()),
+                "silenciada = $silenciada, estados = $estados",
+            )
+        }
     }
 }

@@ -474,6 +474,7 @@
     <string name="alarma_silenciar">Isilarazi</string>
     <string name="alarma_cerrar">Itxi</string>
     <string name="alarma_silenciada">Isilarazita</string>
+    <string name="alarma_nueva_anuncio">Alarma berria, %1$s, %2$s, %3$s, %4$s</string>
     <string name="alarma_pospuesta_hoy">Geroratuta: gaur, %1$s</string>
     <string name="alarma_pospuesta_manana">Geroratuta: bihar, %1$s</string>
     <string name="alarma_no_disponible_exactas">Hartualdiko alarma ez dago erabilgarri: alarma zehatzen baimena falta da. Gogorarazle arrunt batekin abisatuko da.</string>

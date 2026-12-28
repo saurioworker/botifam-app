@@ -1,5 +1,7 @@
 package es.botifam.dominio.tomas
 
+import es.botifam.dominio.avisos.AjustesAlarma
+import es.botifam.dominio.avisos.PlanAvisos
 import es.botifam.dominio.botiquin.Cantidad
 import es.botifam.dominio.botiquin.DatosMedicamento
 import es.botifam.dominio.botiquin.Envase
@@ -637,7 +639,10 @@ class CambioDeZonaConPospuestaReglasTest {
         assertTrue(local(15, 9) in previstos)
     }
 
-    /** BR-036c: una pospuesta ya atrasada no cambia al cambiar de zona, como las demás pasadas. También D-160. */
+    /**
+     * BR-036c: una pospuesta ya atrasada no cambia al cambiar de zona, como las demás pasadas, y su horario de las
+     * 09:00 no vuelve a generarse a las 09:00 hora local de la nueva zona. También D-160, D-231(1).
+     */
     @Test
     fun br036c_unaPospuestaAtrasadaNoCambiaAlCambiarDeZona() = runTest {
         val a = tomasRepo.todas().single { it.previsto == en(14, 9) }
@@ -647,7 +652,7 @@ class CambioDeZonaConPospuestaReglasTest {
         gestion.recolocarPorCambioDeZona(madrid)
         val pospuesta = tomasRepo.todas().single { it.id == a.id }
         assertEquals(en(14, 9, 30), pospuesta.previsto)
-        assertEquals(en(14, 9), pospuesta.previstoPauta)
+        assertTrue(tomasRepo.todas().none { it.tratamientoId == "t" && it.previsto == local(14, 9) })
     }
 }
 
@@ -1126,5 +1131,963 @@ class VolverAPendienteFinalizadoReglasTest {
         val realizada = suspendidoConRealizadaDeAyer(fin = null)
         assertTrue(gestion.volverAPendiente(realizada.id))
         assertEquals(EstadoToma.Pendiente, tomaDe(13).estado)
+    }
+}
+
+/**
+ * Tests de reglas del cambio de zona con la toma del día ya resuelta o atrasada (BR-036c, D-231): un horario de un
+ * día que ya tenía su toma no vuelve a generarse ese día en la nueva zona. Escenarios del apartado «Cambio de zona
+ * horaria» de F005. En noviembre, Lisboa está una hora por detrás de Madrid, Azores dos, Los Ángeles nueve y Moscú
+ * dos por delante. Los avisos se comprueban con `PlanAvisos.calcular` sobre las tomas guardadas (ADR-004).
+ */
+class CambioDeZonaConTomaResueltaReglasTest {
+    private val madrid = TimeZone.of("Europe/Madrid")
+    private val lisboa = TimeZone.of("Europe/Lisbon")
+    private val azores = TimeZone.of("Atlantic/Azores")
+    private val losAngeles = TimeZone.of("America/Los_Angeles")
+    private val moscu = TimeZone.of("Europe/Moscow")
+    private fun en(zona: TimeZone, d: Int, hh: Int, mm: Int = 0) = LocalDateTime(2026, 11, d, hh, mm).toInstant(zona)
+    private val reloj = RelojFijo(en(madrid, 14, 12, 0), madrid)
+    private val botiquin = RepositorioBotiquinEnMemoria()
+    private val tomasRepo = RepositorioTomasEnMemoria(botiquin)
+    private val repo = RepositorioTratamientosEnMemoria(tomasRepo.lista, tomasRepo.marcas)
+    private val miembros = RepositorioMiembrosEnMemoria()
+    private var n = 0
+    private val ids = { "id${++n}" }
+    private val tratamientos = GestionTratamientos(repo, miembros, botiquin, ids, reloj)
+    private val gestion = GestionTomas(tomasRepo, repo, botiquin, ids, reloj)
+    private fun h(hh: Int, mm: Int = 0) = Horario(LocalTime(hh, mm), Cantidad.de(1))
+    private fun franja() =
+        es.botifam.dominio.grupo.FranjaAlarma.crear(true, LocalTime(0, 0), LocalTime(23, 59)).let { (it as es.botifam.dominio.comun.Validacion.Valido).valor }
+    private fun escalado() =
+        es.botifam.dominio.grupo.Escalado.crear(true, 15).let { (it as es.botifam.dominio.comun.Validacion.Valido).valor }
+
+    @BeforeTest
+    fun preparar() = runTest {
+        miembros.insertar(Miembro("ana", "g", Nombre.crear("Ana").valorValido()))
+        botiquin.insertarMedicamento(Medicamento("ibu", "g", DatosMedicamento("Ibuprofeno", "comprimido")))
+        botiquin.insertarEnvase(Envase("e", "ibu", Cantidad.de(15), YearMonth(2028, 1), en(madrid, 1, 0)))
+    }
+
+    /** Tratamiento diario, con alarma, desde el día `inicio`, y su ventana en Madrid a la hora del reloj. */
+    private suspend fun diaria(hh: Int, mm: Int, inicio: Int = 14) {
+        repo.insertar(Tratamiento("t", "ana", "ibu", LocalDate(2026, 11, inicio), pauta = Pauta.HorariosDiarios(listOf(h(hh, mm))), conAlarma = true))
+        gestion.actualizarVentana()
+    }
+
+    private suspend fun tomaEn(instante: Instant) = tomasRepo.todas().single { it.tratamientoId == "t" && it.previsto == instante }
+    private suspend fun previstos() = tomasRepo.todas().filter { it.tratamientoId == "t" }.map { it.previsto }
+
+    /** Cambia el reloj a `zona` en el instante `ahora` y aplica el cambio de zona desde `anterior`. */
+    private suspend fun cambiarZona(ahora: Instant, anterior: TimeZone, zona: TimeZone) {
+        reloj.instante = ahora
+        reloj.tz = zona
+        gestion.recolocarPorCambioDeZona(anterior)
+    }
+
+    private suspend fun avisos() = PlanAvisos.calcular(
+        tomasRepo.todas(), repo.todos(), reloj.ahora(), reloj.zona(), AjustesAlarma(franja(), escalado()), alarmaDisponible = true,
+    )
+
+    /** La toma de hoy a las 12:30 de Madrid realizada a las 12:35, y a las 12:41 de Madrid el paso a Lisboa. */
+    private suspend fun realizadaYAlOeste() {
+        diaria(12, 30)
+        reloj.instante = en(madrid, 14, 12, 35)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(madrid, 14, 12, 30)).id, en(madrid, 14, 12, 35), null))
+        cambiarZona(en(madrid, 14, 12, 41), madrid, lisboa)
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia el oeste con la toma del día ya realizada» de F005: hoy no aparece otra toma a
+     * las 12:30 de Lisboa, ni aviso ni alarma de hoy; mañana corresponde a las 12:30 de Lisboa; y una nueva
+     * actualización de la ventana no la hace aparecer. También BR-036c, D-231(1)(2), ADR-004.
+     */
+    @Test
+    fun d231_unaTomaRealizadaNoSeRepiteHoyAlCambiarDeZonaHaciaElOeste() = runTest {
+        realizadaYAlOeste()
+        assertTrue(en(lisboa, 14, 12, 30) !in previstos())
+        val deHoy = tomasRepo.todas().filter { it.tratamientoId == "t" && it.previsto < en(lisboa, 15, 0) }.map { it.id }.toSet()
+        assertTrue(avisos().none { it.tomaId in deHoy || it.instante == en(lisboa, 14, 12, 30) })
+        assertTrue(en(lisboa, 15, 12, 30) in previstos())
+        assertTrue(en(madrid, 15, 12, 30) !in previstos())
+        gestion.actualizarVentana()
+        assertTrue(en(lisboa, 14, 12, 30) !in previstos())
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia el oeste con la toma del día pospuesta y realizada» de F005: no aparece otra
+     * toma hoy a las 12:30 ni a las 12:40 de Lisboa. También BR-036c, D-160, D-231(1).
+     */
+    @Test
+    fun d231_unaTomaPospuestaYRealizadaNoSeRepiteHoyAlCambiarDeZona() = runTest {
+        diaria(12, 30)
+        reloj.instante = en(madrid, 14, 12, 32)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.posponer(tomaEn(en(madrid, 14, 12, 30)).id, en(madrid, 14, 12, 40)))
+        reloj.instante = en(madrid, 14, 12, 40)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(madrid, 14, 12, 40)).id, en(madrid, 14, 12, 40), null))
+        cambiarZona(en(madrid, 14, 12, 41), madrid, lisboa)
+        assertTrue(en(lisboa, 14, 12, 30) !in previstos())
+        assertTrue(en(lisboa, 14, 12, 40) !in previstos())
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia el oeste con la toma del día atrasada» de F005: la atrasada sigue en su instante
+     * (11:30 de Lisboa), no aparece otra toma hoy a las 12:30 de Lisboa y no hay aviso ni alarma a esa hora.
+     * También BR-036c, D-231(1)(3), ADR-004.
+     */
+    @Test
+    fun d231_unaTomaAtrasadaSigueEnSuInstanteYNoSeRepiteHoyAlCambiarDeZona() = runTest {
+        diaria(12, 30)
+        cambiarZona(en(madrid, 14, 12, 41), madrid, lisboa)
+        val atrasada = tomaEn(en(lisboa, 14, 11, 30))
+        assertEquals(EstadoToma.Pendiente, atrasada.estado)
+        assertTrue(en(lisboa, 14, 12, 30) !in previstos())
+        assertTrue(avisos().none { it.instante == en(lisboa, 14, 12, 30) })
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia el oeste con la toma del día eliminada» de F005: aunque su marca ya ha pasado,
+     * no aparece otra toma hoy a las 12:30 de Lisboa. También BR-087, D-132, D-151, D-231(1).
+     */
+    @Test
+    fun d231_unaTomaEliminadaCuyaMarcaYaPasoNoReapareceHoyAlCambiarDeZona() = runTest {
+        diaria(12, 30)
+        reloj.instante = en(madrid, 14, 12, 35)
+        assertTrue(gestion.eliminar(tomaEn(en(madrid, 14, 12, 30)).id))
+        cambiarZona(en(madrid, 14, 12, 41), madrid, lisboa)
+        assertTrue(en(lisboa, 14, 12, 30) !in previstos())
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia el oeste con la toma del día omitida» de F005: no aparece otra toma hoy a las
+     * 12:30 de Lisboa. También BR-045, D-231(1).
+     */
+    @Test
+    fun d231_unaTomaOmitidaNoSeRepiteHoyAlCambiarDeZona() = runTest {
+        diaria(12, 30)
+        reloj.instante = en(madrid, 14, 12, 35)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.omitir(tomaEn(en(madrid, 14, 12, 30)).id))
+        cambiarZona(en(madrid, 14, 12, 41), madrid, lisboa)
+        assertTrue(en(lisboa, 14, 12, 30) !in previstos())
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia el oeste que cruza el día» de F005: el 27 a las 08:30 de Madrid (las 23:30 del
+     * 26 en Los Ángeles), con las tomas del 26 y el 27 realizadas, no aparece otra toma el 26 ni el 27 a las 08:00
+     * de Los Ángeles, y el 28 corresponde a las 08:00 de Los Ángeles. También BR-036c, D-231(1).
+     */
+    @Test
+    fun d231_unCambioDeZonaQueCruzaElDiaNoRepiteLasTomasRealizadas() = runTest {
+        reloj.instante = en(madrid, 26, 8, 30)
+        diaria(8, 0, inicio = 26)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(madrid, 26, 8)).id, en(madrid, 26, 8, 5), null))
+        reloj.instante = en(madrid, 27, 8, 20)
+        gestion.actualizarVentana()
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(madrid, 27, 8)).id, en(madrid, 27, 8, 10), null))
+        cambiarZona(en(madrid, 27, 8, 30), madrid, losAngeles)
+        assertTrue(en(losAngeles, 26, 8) !in previstos())
+        assertTrue(en(losAngeles, 27, 8) !in previstos())
+        assertTrue(en(losAngeles, 28, 8) in previstos())
+    }
+
+    /**
+     * Escenario «Dos cambios de zona seguidos hacia el oeste» de F005: tras pasar de Lisboa a Azores a las 12:50 de
+     * Lisboa, no aparece otra toma hoy a las 12:30 de Azores; y al volver a Madrid, hoy solo está la realizada.
+     * También BR-036c, D-231(2).
+     */
+    @Test
+    fun d231_dosCambiosDeZonaSeguidosYLaVueltaNoRepitenLaTomaRealizada() = runTest {
+        realizadaYAlOeste()
+        val realizada = tomaEn(en(madrid, 14, 12, 30))
+        cambiarZona(en(lisboa, 14, 12, 50), lisboa, azores)
+        assertTrue(en(azores, 14, 12, 30) !in previstos())
+        cambiarZona(en(azores, 14, 12, 55), azores, madrid)
+        val deHoy = tomasRepo.todas().filter { it.tratamientoId == "t" && it.previsto >= en(madrid, 14, 0) && it.previsto < en(madrid, 15, 0) }
+        assertEquals(listOf(realizada.id), deHoy.map { it.id })
+        assertEquals(EstadoToma.Realizada, deHoy.single().estado)
+    }
+
+    /**
+     * Escenario «Toma resuelta que vuelve a pendiente tras el cambio de zona» de F005: queda atrasada en su instante
+     * (11:30 de Lisboa) y, también tras completar la ventana, no aparece otra toma hoy a las 12:30 de Lisboa.
+     * También BR-047, D-231(3).
+     */
+    @Test
+    fun d231_unaTomaQueVuelveAPendienteTrasElCambioDeZonaQuedaAtrasadaYNoSeRepite() = runTest {
+        realizadaYAlOeste()
+        val realizada = tomaEn(en(madrid, 14, 12, 30))
+        assertTrue(gestion.volverAPendiente(realizada.id))
+        gestion.actualizarVentana()
+        val atrasada = tomasRepo.todas().single { it.id == realizada.id }
+        assertEquals(EstadoToma.Pendiente, atrasada.estado)
+        assertEquals(en(lisboa, 14, 11, 30), atrasada.previsto)
+        assertTrue(atrasada.previsto < reloj.ahora())
+        assertTrue(en(lisboa, 14, 12, 30) !in previstos())
+    }
+
+    /**
+     * Escenario «Cambio de pauta tras el cambio de zona con la toma del día ya realizada» de F005: a las 11:45 de
+     * Lisboa la pauta cambia desde ese momento a las 12:30 y las 20:00, y hoy hay tomas a esas horas de Lisboa.
+     * También BR-033, D-231(4).
+     */
+    @Test
+    fun d231_unCambioDePautaTrasElCambioDeZonaGeneraSusTomasDeHoy() = runTest {
+        realizadaYAlOeste()
+        reloj.instante = en(lisboa, 14, 11, 45)
+        val cambio = GestionTratamientos.Cambios("", "", true, null, Pauta.HorariosDiarios(listOf(h(12, 30), h(20))), null)
+        assertEquals(emptyList(), tratamientos.modificar("t", cambio))
+        gestion.actualizarVentana()
+        assertTrue(en(lisboa, 14, 12, 30) in previstos())
+        assertTrue(en(lisboa, 14, 20) in previstos())
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia el este con la toma del día pendiente» de F005: a las 11:00 de Madrid (13:00 de
+     * Moscú), la toma pasa a las 12:30 de Moscú, ya atrasada. También BR-036c, D-231.
+     */
+    @Test
+    fun br036c_alEsteLaTomaPendienteDelDiaPasaASuHoraLocalYaAtrasada() = runTest {
+        reloj.instante = en(madrid, 14, 11)
+        diaria(12, 30)
+        cambiarZona(en(madrid, 14, 11), madrid, moscu)
+        val toma = tomaEn(en(moscu, 14, 12, 30))
+        assertEquals(EstadoToma.Pendiente, toma.estado)
+        assertTrue(toma.previsto < reloj.ahora())
+        assertTrue(en(madrid, 14, 12, 30) !in previstos())
+    }
+}
+
+/**
+ * Tests de reglas del cambio de zona con la toma del día desplazada por el adelanto estacional (BR-036c, D-235): su
+ * horario es la hora de la pauta, no la desplazada. Escenarios del apartado «Cambio de zona horaria» de F005. El
+ * 28-03-2027 Madrid adelanta la hora (las 02:30 no existen y la toma cae a las 03:30, 01:30 UTC, D-032, BR-036a);
+ * Reikiavik sigue en UTC, dos horas menos ese día. Los avisos se comprueban con `PlanAvisos.calcular` (ADR-004).
+ */
+class CambioDeZonaConTomaDesplazadaReglasTest {
+    private val madrid = TimeZone.of("Europe/Madrid")
+    private val reikiavik = TimeZone.of("Atlantic/Reykjavik")
+    private fun en(zona: TimeZone, d: Int, hh: Int, mm: Int = 0) = LocalDateTime(2027, 3, d, hh, mm).toInstant(zona)
+    private val reloj = RelojFijo(en(madrid, 28, 1, 0), madrid)
+    private val botiquin = RepositorioBotiquinEnMemoria()
+    private val tomasRepo = RepositorioTomasEnMemoria(botiquin)
+    private val repo = RepositorioTratamientosEnMemoria(tomasRepo.lista, tomasRepo.marcas)
+    private val miembros = RepositorioMiembrosEnMemoria()
+    private var n = 0
+    private val ids = { "id${++n}" }
+    private val gestion = GestionTomas(tomasRepo, repo, botiquin, ids, reloj)
+    private fun h(hh: Int, mm: Int = 0) = Horario(LocalTime(hh, mm), Cantidad.de(1))
+    private fun franja() =
+        es.botifam.dominio.grupo.FranjaAlarma.crear(true, LocalTime(0, 0), LocalTime(23, 59)).let { (it as es.botifam.dominio.comun.Validacion.Valido).valor }
+    private fun escalado() =
+        es.botifam.dominio.grupo.Escalado.crear(true, 15).let { (it as es.botifam.dominio.comun.Validacion.Valido).valor }
+
+    @BeforeTest
+    fun preparar() = runTest {
+        miembros.insertar(Miembro("ana", "g", Nombre.crear("Ana").valorValido()))
+        botiquin.insertarMedicamento(Medicamento("ibu", "g", DatosMedicamento("Ibuprofeno", "comprimido")))
+        botiquin.insertarEnvase(Envase("e", "ibu", Cantidad.de(15), YearMonth(2028, 1), en(madrid, 1, 0)))
+    }
+
+    /** Tratamiento diario a las 02:30, con alarma, desde el 28, y su ventana en la zona y a la hora del reloj. */
+    private suspend fun diaria0230() {
+        repo.insertar(Tratamiento("t", "ana", "ibu", LocalDate(2027, 3, 28), pauta = Pauta.HorariosDiarios(listOf(h(2, 30))), conAlarma = true))
+        gestion.actualizarVentana()
+    }
+
+    private suspend fun tomaEn(instante: Instant) = tomasRepo.todas().single { it.tratamientoId == "t" && it.previsto == instante }
+    private suspend fun previstos() = tomasRepo.todas().filter { it.tratamientoId == "t" }.map { it.previsto }
+
+    /** Cambia el reloj a `zona` en el instante `ahora` y aplica el cambio de zona desde `anterior`. */
+    private suspend fun cambiarZona(ahora: Instant, anterior: TimeZone, zona: TimeZone) {
+        reloj.instante = ahora
+        reloj.tz = zona
+        gestion.recolocarPorCambioDeZona(anterior)
+    }
+
+    private suspend fun avisos() = PlanAvisos.calcular(
+        tomasRepo.todas(), repo.todos(), reloj.ahora(), reloj.zona(), AjustesAlarma(franja(), escalado()), alarmaDisponible = true,
+    )
+
+    /** La toma de hoy, desplazada a las 03:30 de Madrid (01:30 UTC), comprobada antes de resolverla. */
+    private suspend fun tomaDesplazadaDeHoy(): Toma {
+        diaria0230()
+        assertEquals(en(madrid, 28, 3, 30), en(madrid, 28, 2, 30)) // D-032: las 02:30 de Madrid no existen ese día
+        assertEquals(Instant.parse("2027-03-28T01:30:00Z"), en(madrid, 28, 3, 30))
+        return tomaEn(en(madrid, 28, 3, 30))
+    }
+
+    /**
+     * Escenario «Cambio de zona con la toma del día desplazada por el adelanto estacional y realizada» de F005:
+     * realizada a las 03:35 de Madrid y paso a Reikiavik a las 03:40 de Madrid; hoy no aparece otra toma a las 02:30
+     * de Reikiavik, tampoco al completar de nuevo la ventana; mañana corresponde a las 02:30 de Reikiavik; y al volver a
+     * Madrid hoy solo está la realizada. También BR-036c, BR-036a, D-032, D-231(1)(2), D-235(1)(2)(3).
+     */
+    @Test
+    fun d235_unaTomaDesplazadaYRealizadaNoSeRepiteHoyAlCambiarDeZona() = runTest {
+        val toma = tomaDesplazadaDeHoy()
+        reloj.instante = en(madrid, 28, 3, 35)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(toma.id, en(madrid, 28, 3, 35), null))
+        cambiarZona(en(madrid, 28, 3, 40), madrid, reikiavik)
+        assertTrue(en(reikiavik, 28, 2, 30) !in previstos())
+        assertTrue(en(reikiavik, 29, 2, 30) in previstos())
+        gestion.actualizarVentana()
+        assertTrue(en(reikiavik, 28, 2, 30) !in previstos())
+        cambiarZona(en(reikiavik, 28, 1, 50), reikiavik, madrid)
+        val deHoy = tomasRepo.todas().filter { it.tratamientoId == "t" && it.previsto >= en(madrid, 28, 0) && it.previsto < en(madrid, 29, 0) }
+        assertEquals(listOf(toma.id), deHoy.map { it.id })
+        assertEquals(EstadoToma.Realizada, deHoy.single().estado)
+    }
+
+    /**
+     * Escenario «Cambio de zona con la toma del día desplazada por el adelanto estacional y atrasada» de F005: a las
+     * 03:40 de Madrid la toma sigue pendiente; tras pasar a Reikiavik sigue en su instante (01:30 de Reikiavik), no
+     * aparece otra toma hoy a las 02:30 de Reikiavik y no hay aviso ni alarma a esa hora. También BR-036c, BR-036a,
+     * D-231(1)(3), D-235(1)(2), ADR-004.
+     */
+    @Test
+    fun d235_unaTomaDesplazadaYAtrasadaSigueEnSuInstanteYNoSeRepiteHoy() = runTest {
+        val toma = tomaDesplazadaDeHoy()
+        cambiarZona(en(madrid, 28, 3, 40), madrid, reikiavik)
+        val atrasada = tomaEn(en(reikiavik, 28, 1, 30))
+        assertEquals(toma.id, atrasada.id)
+        assertEquals(EstadoToma.Pendiente, atrasada.estado)
+        assertTrue(en(reikiavik, 28, 2, 30) !in previstos())
+        assertTrue(avisos().none { it.instante == en(reikiavik, 28, 2, 30) })
+    }
+
+    /**
+     * Escenario «Cambio de zona con la toma del día desplazada por el adelanto estacional y omitida» de F005: hoy no
+     * aparece otra toma a las 02:30 de Reikiavik. También BR-036c, BR-045, D-231(1), D-235(1)(2).
+     */
+    @Test
+    fun d235_unaTomaDesplazadaYOmitidaNoSeRepiteHoyAlCambiarDeZona() = runTest {
+        val toma = tomaDesplazadaDeHoy()
+        reloj.instante = en(madrid, 28, 3, 35)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.omitir(toma.id))
+        cambiarZona(en(madrid, 28, 3, 40), madrid, reikiavik)
+        assertTrue(en(reikiavik, 28, 2, 30) !in previstos())
+    }
+
+    /**
+     * Escenario «Cambio de zona con la toma del día desplazada por el adelanto estacional y eliminada» de F005: con la
+     * marca que deja la eliminación, hoy no aparece otra toma a las 02:30 de Reikiavik ni hay aviso ni alarma a esa
+     * hora. También BR-036c, BR-087, D-151, D-231(1), D-235(1)(2), ADR-004.
+     */
+    @Test
+    fun d235_unaTomaDesplazadaYEliminadaNoReapareceHoyAlCambiarDeZona() = runTest {
+        val toma = tomaDesplazadaDeHoy()
+        reloj.instante = en(madrid, 28, 3, 35)
+        assertTrue(gestion.eliminar(toma.id))
+        cambiarZona(en(madrid, 28, 3, 40), madrid, reikiavik)
+        assertTrue(en(reikiavik, 28, 2, 30) !in previstos())
+        assertTrue(avisos().none { it.instante == en(reikiavik, 28, 2, 30) })
+    }
+
+    /**
+     * Escenario «Cambio de zona con la toma del día desplazada por el adelanto estacional y pospuesta» de F005:
+     * pospuesta a las 04:30 de Madrid, al pasar a Reikiavik a las 03:40 de Madrid pasa a las 04:30 de Reikiavik; hoy no
+     * aparece otra toma a las 02:30 de Reikiavik ni hay aviso ni alarma a esa hora. También BR-036c, BR-046b, D-160,
+     * D-235(1)(2), ADR-004.
+     */
+    @Test
+    fun d235_unaTomaDesplazadaYPospuestaPasaASuHoraLocalYNoSeRepiteHoy() = runTest {
+        val toma = tomaDesplazadaDeHoy()
+        reloj.instante = en(madrid, 28, 3, 32)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.posponer(toma.id, en(madrid, 28, 4, 30)))
+        cambiarZona(en(madrid, 28, 3, 40), madrid, reikiavik)
+        val pospuesta = tomasRepo.todas().single { it.id == toma.id }
+        assertEquals(en(reikiavik, 28, 4, 30), pospuesta.previsto)
+        assertTrue(en(reikiavik, 28, 2, 30) !in previstos())
+        assertTrue(avisos().none { it.instante == en(reikiavik, 28, 2, 30) })
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia una zona con adelanto estacional ese día» de F005: pauta de las 02:30 en
+     * Reikiavik, realizada a las 02:35 y paso a Madrid a las 02:40 de Reikiavik; hoy no aparece otra toma a las 03:30
+     * de Madrid, la hora a la que Madrid desplaza las 02:30, ni pendiente ni atrasada; mañana corresponde a las 02:30
+     * de Madrid. Regresión. También BR-036c, BR-036a, D-032, D-231(1), D-235(1).
+     */
+    @Test
+    fun d235_haciaUnaZonaConAdelantoEstacionalLaTomaRealizadaNoSeRepiteHoy() = runTest {
+        reloj.instante = en(reikiavik, 28, 0, 0)
+        reloj.tz = reikiavik
+        diaria0230()
+        val toma = tomaEn(en(reikiavik, 28, 2, 30))
+        reloj.instante = en(reikiavik, 28, 2, 35)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(toma.id, en(reikiavik, 28, 2, 35), null))
+        cambiarZona(en(reikiavik, 28, 2, 40), reikiavik, madrid)
+        assertTrue(tomasRepo.todas().none { it.tratamientoId == "t" && it.id != toma.id && it.previsto == en(madrid, 28, 3, 30) })
+        assertTrue(en(madrid, 29, 2, 30) in previstos())
+    }
+}
+
+/**
+ * Tests de reglas de las marcas de tomas eliminadas y el cambio de zona (BR-087, D-236, ADR-002). Escenarios
+ * «Marcas de tomas eliminadas» de F011 y «Eliminar una atrasada de ayer antes de viajar al oeste» de F007. Hoy es el
+ * 14-11-2026 en Madrid salvo que se diga otra cosa. En noviembre, Nueva York está seis horas por detrás de Madrid,
+ * Lisboa una y Azores dos. Las marcas se leen con `marcasEliminadas()`; el doble imita el disparador de D-160.
+ */
+class MarcasDeTomasEliminadasReglasTest {
+    private val madrid = TimeZone.of("Europe/Madrid")
+    private val nuevaYork = TimeZone.of("America/New_York")
+    private val lisboa = TimeZone.of("Europe/Lisbon")
+    private val azores = TimeZone.of("Atlantic/Azores")
+    private fun en(d: Int, hh: Int, mm: Int = 0, zona: TimeZone = madrid, mes: Int = 11) =
+        LocalDateTime(2026, mes, d, hh, mm).toInstant(zona)
+    private val reloj = RelojFijo(en(14, 11), madrid)
+    private val botiquin = RepositorioBotiquinEnMemoria()
+    private val tomasRepo = RepositorioTomasEnMemoria(botiquin)
+    private val repo = RepositorioTratamientosEnMemoria(tomasRepo.lista, tomasRepo.marcas)
+    private var n = 0
+    private val gestion = GestionTomas(tomasRepo, repo, botiquin, { "id${++n}" }, reloj)
+
+    @BeforeTest
+    fun preparar() = runTest {
+        botiquin.insertarMedicamento(Medicamento("ibu", "g", DatosMedicamento("Ibuprofeno", "comprimido")))
+        botiquin.insertarEnvase(Envase("e", "ibu", Cantidad.de(50), YearMonth(2028, 1), en(1, 0, mes = 10)))
+    }
+
+    /** Tratamiento «t» diario a `hh:mm` desde `inicio`, y su ventana a la hora del reloj. */
+    private suspend fun diaria(hh: Int, mm: Int, inicio: LocalDate) {
+        repo.insertar(Tratamiento("t", "ana", "ibu", inicio, pauta = Pauta.HorariosDiarios(listOf(Horario(LocalTime(hh, mm), Cantidad.de(1))))))
+        gestion.actualizarVentana()
+    }
+
+    private suspend fun tomaEn(instante: Instant) = tomasRepo.todas().single { it.tratamientoId == "t" && it.previsto == instante }
+    private suspend fun previstos() = tomasRepo.todas().filter { it.tratamientoId == "t" }.map { it.previsto }
+    private suspend fun marcas() = tomasRepo.marcasEliminadas().filter { it.first == "t" }.map { it.second }
+
+    /** Cambia el reloj a `zona` sin mover el instante y aplica el cambio de zona desde `anterior`, como el receptor. */
+    private suspend fun cambiarZona(anterior: TimeZone, zona: TimeZone) {
+        reloj.tz = zona
+        gestion.recolocarPorCambioDeZona(anterior)
+    }
+
+    /** Pone el reloj en `instante` y completa la ventana, como al abrir la app ese día. */
+    private suspend fun abrirEn(instante: Instant) {
+        reloj.instante = instante
+        gestion.actualizarVentana()
+    }
+
+    /** La toma diaria de las 23:00 del 13-11 realizada a las 23:05 y eliminada del historial a las 00:30 del 14-11. */
+    private suspend fun realizadaDeAyerYEliminada() {
+        reloj.instante = en(13, 22)
+        diaria(23, 0, LocalDate(2026, 11, 13))
+        reloj.instante = en(13, 23, 5)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(13, 23)).id, en(13, 23, 5), null))
+        abrirEn(en(14, 0, 30))
+        assertEquals(1, gestion.eliminarDelHistorial(listOf(tomaEn(en(13, 23)).id)))
+    }
+
+    /** La toma del 13-11 pospuesta de las 23:00 a las 23:30, realizada y eliminada del historial a las 00:30 del 14-11. */
+    private suspend fun pospuestaDeAyerYEliminada() {
+        reloj.instante = en(13, 22)
+        diaria(23, 0, LocalDate(2026, 11, 13))
+        reloj.instante = en(13, 23, 10)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.posponer(tomaEn(en(13, 23)).id, en(13, 23, 30)))
+        reloj.instante = en(13, 23, 35)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(13, 23, 30)).id, en(13, 23, 35), null))
+        abrirEn(en(14, 0, 30))
+        assertEquals(1, gestion.eliminarDelHistorial(listOf(tomaEn(en(13, 23, 30)).id)))
+    }
+
+    /**
+     * Escenario «Eliminar una toma de ayer antes de viajar al oeste» de F011: a las 00:30 de Madrid son las 18:30 del
+     * 13-11 en Nueva York, y no aparece otra toma a las 23:00 del 13-11 de Nueva York (issue #74). También D-236(1),
+     * D-231, BR-036c.
+     */
+    @Test
+    fun br087_unaTomaDeAyerEliminadaNoReapareceTrasViajarAlOeste() = runTest {
+        realizadaDeAyerYEliminada()
+        cambiarZona(madrid, nuevaYork)
+        assertTrue(en(13, 23, zona = nuevaYork) !in previstos())
+    }
+
+    /**
+     * Escenario «Eliminar una toma pospuesta de ayer antes de viajar al oeste» de F011: no aparece otra toma el 13-11
+     * a las 23:00 ni a las 23:30 de Nueva York. También D-236(1), D-160, D-231.
+     */
+    @Test
+    fun br087_unaTomaPospuestaDeAyerEliminadaNoReapareceTrasViajarAlOeste() = runTest {
+        pospuestaDeAyerYEliminada()
+        cambiarZona(madrid, nuevaYork)
+        assertTrue(en(13, 23, zona = nuevaYork) !in previstos())
+        assertTrue(en(13, 23, 30, zona = nuevaYork) !in previstos())
+    }
+
+    /**
+     * BR-087: una toma pospuesta de ayer (hoy − 1) eliminada deja marca de su hora prevista (23:30) y de su hora de la
+     * pauta (23:00). Precondición del escenario «Eliminar una toma pospuesta de ayer antes de viajar al oeste» de
+     * F011. También D-236(1), D-160.
+     */
+    @Test
+    fun br087_unaTomaPospuestaDeAyerEliminadaDejaMarcaDeSuHoraPrevistaYDeSuHoraDeLaPauta() = runTest {
+        pospuestaDeAyerYEliminada()
+        assertEquals(setOf(en(13, 23), en(13, 23, 30)), marcas().toSet())
+    }
+
+    /**
+     * Escenario «Eliminar tras dos cambios de zona» de F011: realizada la del 14-11 a las 12:30 de Madrid, paso a
+     * Lisboa a las 12:41 de Madrid, eliminación y paso a Azores; no aparece otra toma a las 12:30 del 14-11 de Azores.
+     * También D-236(1), D-231.
+     */
+    @Test
+    fun f011_eliminarTrasDosCambiosDeZonaNoRegeneraLaToma() = runTest {
+        diaria(12, 30, LocalDate(2026, 11, 14))
+        reloj.instante = en(14, 12, 35)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(14, 12, 30)).id, en(14, 12, 35), null))
+        reloj.instante = en(14, 12, 41)
+        cambiarZona(madrid, lisboa)
+        assertEquals(1, gestion.eliminarDelHistorial(listOf(tomaEn(en(14, 12, 30)).id)))
+        reloj.instante = en(14, 12, 50)
+        cambiarZona(lisboa, azores)
+        assertTrue(en(14, 12, 30, zona = azores) !in previstos())
+    }
+
+    /** Escenario «Eliminar una toma de hace tres días» de F011: eliminada el 14-11 la del 11-11 (hoy − 3), no queda marca. También D-236(1). */
+    @Test
+    fun br087_unaTomaDeHaceTresDiasEliminadaNoDejaMarca() = runTest {
+        reloj.instante = en(11, 10)
+        diaria(9, 0, LocalDate(2026, 11, 11))
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(11, 9)).id, en(11, 9, 5), null))
+        abrirEn(en(14, 11))
+        assertEquals(1, gestion.eliminarDelHistorial(listOf(tomaEn(en(11, 9)).id)))
+        assertTrue(en(11, 9) !in marcas())
+    }
+
+    /**
+     * BR-087: una toma pospuesta del 11-11 (hoy − 3) eliminada el 14-11 no deja marca, tampoco de su hora de la pauta
+     * (09:00), justo después de eliminar. También D-236(1), D-160; decisión 1A del plan del ciclo. Variante del
+     * escenario «Eliminar una toma de hace tres días» de F011.
+     */
+    @Test
+    fun br087_unaTomaPospuestaDeHaceTresDiasEliminadaNoDejaMarcaDeSuHoraDeLaPauta() = runTest {
+        reloj.instante = en(11, 9, 10)
+        diaria(9, 0, LocalDate(2026, 11, 11))
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.posponer(tomaEn(en(11, 9)).id, en(11, 9, 30)))
+        reloj.instante = en(11, 9, 35)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(11, 9, 30)).id, en(11, 9, 35), null))
+        abrirEn(en(14, 11))
+        assertEquals(1, gestion.eliminarDelHistorial(listOf(tomaEn(en(11, 9, 30)).id)))
+        assertTrue(marcas().none { it >= en(11, 0) && it < en(12, 0) }, "Marcas del 11-11: ${marcas()}")
+    }
+
+    /**
+     * Escenario «Marca en el límite del margen» de F011: la toma de las 00:00 del 11-11 eliminada el 13-11 (hoy − 2)
+     * deja marca, y al actualizar la ventana el 14-11 (11-11 = hoy − 3) se conserva. También D-236(1)(2), ADR-002.
+     */
+    @Test
+    fun br087_laMarcaDeHoyMenosTresSeConservaAlActualizarLaVentana() = runTest {
+        reloj.instante = en(11, 0, 30)
+        diaria(0, 0, LocalDate(2026, 11, 11))
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(11, 0)).id, en(11, 0, 10), null))
+        abrirEn(en(13, 10))
+        assertEquals(1, gestion.eliminarDelHistorial(listOf(tomaEn(en(11, 0)).id)))
+        assertTrue(en(11, 0) in marcas(), "La toma de hoy − 2 debe dejar marca (precondición del escenario)")
+        abrirEn(en(14, 10))
+        assertTrue(en(11, 0) in marcas())
+    }
+
+    /**
+     * Escenario «Marca fuera del margen» de F011: la toma de las 23:59 del 10-11 eliminada el 12-11 (hoy − 2) deja
+     * marca, y al actualizar la ventana el 14-11 (10-11 = hoy − 4) se quita. También D-236(1)(2), ADR-002.
+     */
+    @Test
+    fun br087_laMarcaAnteriorAHoyMenosTresSeQuitaAlActualizarLaVentana() = runTest {
+        reloj.instante = en(10, 23, 59)
+        diaria(23, 59, LocalDate(2026, 11, 10))
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.omitir(tomaEn(en(10, 23, 59)).id))
+        abrirEn(en(12, 10))
+        assertEquals(1, gestion.eliminarDelHistorial(listOf(tomaEn(en(10, 23, 59)).id)))
+        assertTrue(en(10, 23, 59) in marcas(), "La toma de hoy − 2 debe dejar marca (precondición del escenario)")
+        abrirEn(en(14, 10))
+        assertTrue(en(10, 23, 59) !in marcas())
+    }
+
+    /** El 25-10-2026, día del retraso estacional en Madrid, se elimina del historial la toma diaria de las 23:30 de ese día. */
+    private suspend fun eliminadaElDiaDelCambioDeHora() {
+        reloj.instante = en(25, 23, 0, mes = 10)
+        diaria(23, 30, LocalDate(2026, 10, 25))
+        reloj.instante = en(25, 23, 40, mes = 10)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(25, 23, 30, mes = 10)).id, en(25, 23, 35, mes = 10), null))
+        assertEquals(1, gestion.eliminarDelHistorial(listOf(tomaEn(en(25, 23, 30, mes = 10)).id)))
+    }
+
+    /**
+     * Escenario «Marca del día del cambio de hora» de F011, primera parte: al actualizar la ventana el 28-10
+     * (25-10 = hoy − 3) la marca se conserva. También D-236(2), ADR-005.
+     */
+    @Test
+    fun br087_laMarcaDelDiaDelCambioDeHoraSeConservaTresDiasDespues() = runTest {
+        eliminadaElDiaDelCambioDeHora()
+        abrirEn(en(28, 10, mes = 10))
+        assertTrue(en(25, 23, 30, mes = 10) in marcas())
+    }
+
+    /**
+     * Escenario «Marca del día del cambio de hora» de F011, segunda parte: al actualizar la ventana el 29-10
+     * (25-10 = hoy − 4) la marca se quita. También D-236(2), ADR-005.
+     */
+    @Test
+    fun br087_laMarcaDelDiaDelCambioDeHoraSeQuitaCuatroDiasDespues() = runTest {
+        eliminadaElDiaDelCambioDeHora()
+        abrirEn(en(28, 10, mes = 10))
+        abrirEn(en(29, 10, mes = 10))
+        assertTrue(en(25, 23, 30, mes = 10) !in marcas())
+    }
+
+    /**
+     * Escenario «Limpiar el historial no deja marcas antiguas» de F011: la toma pospuesta y realizada del 05-11 se
+     * elimina con todo el historial el 14-11 y no queda ninguna marca de ese día, tampoco la de su hora de la pauta,
+     * justo después de eliminar (sin actualizar la ventana). También D-236(1)(2), D-079, D-160.
+     */
+    @Test
+    fun f011_limpiarElHistorialNoDejaMarcasAntiguas() = runTest {
+        reloj.instante = en(5, 9, 10)
+        diaria(9, 0, LocalDate(2026, 11, 5))
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.posponer(tomaEn(en(5, 9)).id, en(5, 9, 30)))
+        reloj.instante = en(5, 9, 35)
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(tomaEn(en(5, 9, 30)).id, en(5, 9, 35), null))
+        abrirEn(en(14, 11))
+        val todas = tomasRepo.todas().map { it.id }
+        assertTrue(gestion.eliminarDelHistorial(todas) >= 1)
+        assertTrue(marcas().none { it >= en(5, 0) && it < en(6, 0) }, "Marcas del 05-11: ${marcas()}")
+    }
+
+    /**
+     * Escenario «Marca antigua de un intervalo» de F011: la marca de la toma de las 22:00 del 05-11 de un intervalo de
+     * 8 horas, eliminada ese día, se conserva al actualizar la ventana el 14-11. También D-236(2), D-151.
+     */
+    @Test
+    fun br087_laMarcaAntiguaDeUnIntervaloSeConserva() = runTest {
+        reloj.instante = en(5, 21)
+        repo.insertar(Tratamiento("t", "ana", "ibu", LocalDate(2026, 11, 5), pauta = Pauta.Intervalo(8 * 60, Cantidad.de(1), en(5, 22))))
+        gestion.actualizarVentana()
+        reloj.instante = en(5, 22, 10)
+        assertTrue(gestion.eliminar(tomaEn(en(5, 22)).id))
+        assertTrue(en(5, 22) in marcas(), "La toma eliminada de un intervalo debe dejar marca (precondición del escenario)")
+        abrirEn(en(14, 10))
+        assertTrue(en(5, 22) in marcas())
+    }
+
+    /**
+     * Escenario «Eliminar una atrasada de ayer antes de viajar al oeste» de F007: la toma de las 23:00 del 13-11 sigue
+     * pendiente y a las 00:30 del 14-11 se elimina desde Hoy; tras pasar a Nueva York (18:30 del 13-11) no aparece
+     * otra toma a las 23:00 del 13-11 de Nueva York. También D-236(1), D-151, D-231.
+     */
+    @Test
+    fun br087_unaAtrasadaDeAyerEliminadaDesdeHoyNoReapareceTrasViajarAlOeste() = runTest {
+        reloj.instante = en(13, 22)
+        diaria(23, 0, LocalDate(2026, 11, 13))
+        abrirEn(en(14, 0, 30))
+        assertTrue(gestion.eliminar(tomaEn(en(13, 23)).id))
+        cambiarZona(madrid, nuevaYork)
+        assertTrue(en(13, 23, zona = nuevaYork) !in previstos())
+    }
+}
+
+/**
+ * Tests de reglas del cambio de zona con una toma pendiente futura cuya hora local en la nueva zona ya ha pasado,
+ * también en un día anterior a hoy (BR-036c, D-239): pasa a esa hora, queda atrasada y conserva su identificador
+ * (ADR-005). Escenario «Cambio de zona hacia el este con la hora local de la toma en un día anterior» de F005 y
+ * cadena de la issue #82. En diciembre, Madrid es UTC+1, Lisboa UTC+0, Moscú UTC+3, Tokio UTC+9, Bangkok UTC+7,
+ * Noronha UTC−2, Bogotá UTC−5 y Nueva York UTC−5. Los avisos se comprueban con `PlanAvisos.calcular` (ADR-004).
+ */
+class CambioDeZonaConTomaDeUnDiaAnteriorReglasTest {
+    private val madrid = TimeZone.of("Europe/Madrid")
+    private val lisboa = TimeZone.of("Europe/Lisbon")
+    private val moscu = TimeZone.of("Europe/Moscow")
+    private val tokio = TimeZone.of("Asia/Tokyo")
+    private val bangkok = TimeZone.of("Asia/Bangkok")
+    private val noronha = TimeZone.of("America/Noronha")
+    private val bogota = TimeZone.of("America/Bogota")
+    private val nuevaYork = TimeZone.of("America/New_York")
+    private fun en(zona: TimeZone, d: Int, hh: Int, mm: Int = 0) = LocalDateTime(2026, 12, d, hh, mm).toInstant(zona)
+    private val reloj = RelojFijo(en(madrid, 28, 18, 0), madrid)
+    private val botiquin = RepositorioBotiquinEnMemoria()
+    private val tomasRepo = RepositorioTomasEnMemoria(botiquin)
+    private val repo = RepositorioTratamientosEnMemoria(tomasRepo.lista, tomasRepo.marcas)
+    private val miembros = RepositorioMiembrosEnMemoria()
+    private var n = 0
+    private val ids = { "id${++n}" }
+    private val gestion = GestionTomas(tomasRepo, repo, botiquin, ids, reloj)
+    private fun h(hh: Int, mm: Int = 0) = Horario(LocalTime(hh, mm), Cantidad.de(1))
+    private fun franja() =
+        es.botifam.dominio.grupo.FranjaAlarma.crear(true, LocalTime(0, 0), LocalTime(23, 59)).let { (it as es.botifam.dominio.comun.Validacion.Valido).valor }
+    private fun escalado() =
+        es.botifam.dominio.grupo.Escalado.crear(true, 15).let { (it as es.botifam.dominio.comun.Validacion.Valido).valor }
+
+    @BeforeTest
+    fun preparar() = runTest {
+        miembros.insertar(Miembro("ana", "g", Nombre.crear("Ana").valorValido()))
+        botiquin.insertarMedicamento(Medicamento("ibu", "g", DatosMedicamento("Ibuprofeno", "comprimido")))
+        botiquin.insertarEnvase(Envase("e", "ibu", Cantidad.de(30), YearMonth(2028, 1), en(madrid, 1, 0)))
+    }
+
+    /** Tratamiento diario con `horarios`, con alarma, desde el 28-12, y su ventana en la zona y a la hora del reloj. */
+    private suspend fun diaria(
+        vararg horarios: Horario,
+        suspensiones: List<Suspension> = emptyList(),
+        programada: es.botifam.dominio.tratamientos.PautaProgramada? = null,
+    ) {
+        repo.insertar(
+            Tratamiento(
+                "t", "ana", "ibu", LocalDate(2026, 12, 28), pauta = Pauta.HorariosDiarios(horarios.toList()), conAlarma = true,
+                suspensiones = suspensiones, programada = programada,
+            ),
+        )
+        gestion.actualizarVentana()
+    }
+
+    private suspend fun tomaEn(instante: Instant) = tomasRepo.todas().single { it.tratamientoId == "t" && it.previsto == instante }
+    private suspend fun toma(id: String) = assertNotNull(tomasRepo.todas().singleOrNull { it.id == id }, "la toma $id existe")
+    private suspend fun previstos() = tomasRepo.todas().filter { it.tratamientoId == "t" }.map { it.previsto }
+
+    /** Cambia el reloj a `zona` en el instante `ahora` y aplica el cambio de zona desde `anterior`. */
+    private suspend fun cambiarZona(ahora: Instant, anterior: TimeZone, zona: TimeZone) {
+        reloj.instante = ahora
+        reloj.tz = zona
+        gestion.recolocarPorCambioDeZona(anterior)
+    }
+
+    private suspend fun avisos() = PlanAvisos.calcular(
+        tomasRepo.todas(), repo.todos(), reloj.ahora(), reloj.zona(), AjustesAlarma(franja(), escalado()), alarmaDisponible = true,
+    )
+
+    /**
+     * Given del escenario de F005: pauta diaria a las 23:30 en Madrid y a las 18:00 del 28-12 la toma de ese día
+     * pendiente; el dispositivo pasa a Tokio, donde son las 02:00 del 29-12. Devuelve los ids de las tomas de las
+     * 23:30 del 28 y del 29 en Madrid.
+     */
+    private suspend fun alEsteConLaTomaDeLas2330(): Pair<String, String> {
+        diaria(h(23, 30))
+        val x = tomaEn(en(madrid, 28, 23, 30)).id
+        val y = tomaEn(en(madrid, 29, 23, 30)).id
+        cambiarZona(en(madrid, 28, 18), madrid, tokio)
+        assertEquals(en(tokio, 29, 2), reloj.ahora())
+        return x to y
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia el este con la hora local de la toma en un día anterior» de F005: la toma pasa a
+     * las 23:30 del 28-12 de Tokio, con su id, ya atrasada y de un día anterior a hoy (sin resolver de días anteriores,
+     * F006); la del 29-12 corresponde a las 23:30 de Tokio; y no queda ninguna a las 23:30 de Madrid del 28-12.
+     * También BR-036c, ADR-005 (conservan su identificador).
+     */
+    @Test
+    fun d239_laTomaPendienteFuturaPasaASuHoraLocalEnUnDiaAnteriorYaAtrasada() = runTest {
+        val (x, y) = alEsteConLaTomaDeLas2330()
+        val movida = toma(x)
+        assertEquals(EstadoToma.Pendiente, movida.estado)
+        assertEquals(en(tokio, 28, 23, 30), movida.previsto)
+        assertTrue(movida.previsto < reloj.ahora(), "atrasada")
+        assertTrue(gestion.dia(movida.previsto) < gestion.hoy(), "de un día anterior a hoy")
+        assertEquals(en(tokio, 29, 23, 30), toma(y).previsto)
+        assertTrue(en(madrid, 28, 23, 30) !in previstos())
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia el este con la hora local de la toma en un día anterior» de F005: no hay
+     * recordatorio ni alarma a las 23:30 de Madrid del 28-12, y de la toma movida solo queda su aviso de toma
+     * vencida, a las 23:30 del 29-12 de Tokio (hora de la toma siguiente). También D-239(5), BR-046a, ADR-004.
+     */
+    @Test
+    fun d239_laTomaMovidaAUnDiaAnteriorSoloAvisaDeQueVenceALaHoraDeLaSiguiente() = runTest {
+        val (x, _) = alEsteConLaTomaDeLas2330()
+        val plan = avisos()
+        assertTrue(plan.none { it.instante == en(madrid, 28, 23, 30) }, "nada a las 23:30 de Madrid del 28-12")
+        assertEquals(
+            listOf(es.botifam.dominio.avisos.Aviso(en(tokio, 29, 23, 30), es.botifam.dominio.avisos.TipoAviso.Vencida, x)),
+            plan.filter { it.tomaId == x },
+        )
+    }
+
+    /**
+     * Escenario «Cambio de zona hacia el este con la hora local de la toma en un día anterior» de F005: si después el
+     * dispositivo vuelve a Madrid (18:10 del 28-12), la toma del 28-12 conserva su instante, ya atrasada a las 15:30
+     * de Madrid, y no aparece otra a las 23:30 del 28-12, tampoco al completar de nuevo la ventana. También BR-036c,
+     * D-231(1)(2).
+     */
+    @Test
+    fun d239_alVolverALaZonaAnteriorLaTomaMovidaConservaSuInstanteYNoSeRepite() = runTest {
+        val (x, _) = alEsteConLaTomaDeLas2330()
+        cambiarZona(en(madrid, 28, 18, 10), tokio, madrid)
+        val atrasada = toma(x)
+        assertEquals(EstadoToma.Pendiente, atrasada.estado)
+        assertEquals(en(madrid, 28, 15, 30), atrasada.previsto)
+        assertTrue(atrasada.previsto < reloj.ahora())
+        assertTrue(en(madrid, 28, 23, 30) !in previstos())
+        gestion.actualizarVentana()
+        assertTrue(en(madrid, 28, 23, 30) !in previstos())
+    }
+
+    /**
+     * Cadena de la issue #82: pauta diaria a las 17:00 y a las 23:30 desde el 28-12, a las 18:00 de Madrid; cambios a
+     * Noronha y a Bogotá (17:00Z), a Tokio (17:01Z), a Bangkok (17:02Z) y a Madrid (17:05Z). En cada paso, la toma de
+     * las 23:30 del 28 conserva su id: pasa a las 23:30 del 28 en Noronha, en Bogotá y en Tokio, y desde ahí, ya
+     * pasada, conserva su instante; la de las 17:00 del 28, ya atrasada, no cambia; las del 29 están a las 17:00 y a
+     * las 23:30 de la zona, con sus ids; y no aparece ninguna otra toma con horario del 28. También BR-036c, D-231(1)(2),
+     * ADR-005 (conservan su identificador).
+     */
+    @Test
+    fun d239_unaCadenaDeCambiosDeZonaConservaLasTomasYNoRepiteSusHorarios() = runTest {
+        diaria(h(17), h(23, 30))
+        val a = tomaEn(en(madrid, 28, 17)).id
+        val x = tomaEn(en(madrid, 28, 23, 30)).id
+        val a29 = tomaEn(en(madrid, 29, 17)).id
+        val x29 = tomaEn(en(madrid, 29, 23, 30)).id
+
+        suspend fun comprobar(zona: TimeZone, previstoDeX: Instant) {
+            val paso = zona.id
+            assertEquals(previstoDeX, toma(x).previsto, "$paso: la toma de las 23:30 del 28")
+            assertEquals(EstadoToma.Pendiente, toma(x).estado, paso)
+            assertEquals(en(madrid, 28, 17), toma(a).previsto, "$paso: la de las 17:00 del 28 no cambia")
+            assertEquals(en(zona, 29, 17), toma(a29).previsto, "$paso: la de las 17:00 del 29")
+            assertEquals(en(zona, 29, 23, 30), toma(x29).previsto, "$paso: la de las 23:30 del 29")
+            assertEquals(listOf(a, x).sorted(), tomasRepo.todas().filter { it.tratamientoId == "t" && it.previsto < en(zona, 29, 17) }.map { it.id }.sorted(), "$paso: solo dos tomas con horario del 28")
+        }
+
+        cambiarZona(Instant.parse("2026-12-28T17:00:00Z"), madrid, noronha)
+        comprobar(noronha, en(noronha, 28, 23, 30))
+        cambiarZona(Instant.parse("2026-12-28T17:00:00Z"), noronha, bogota)
+        comprobar(bogota, en(bogota, 28, 23, 30))
+        cambiarZona(Instant.parse("2026-12-28T17:01:00Z"), bogota, tokio)
+        comprobar(tokio, en(tokio, 28, 23, 30))
+        assertTrue(gestion.dia(toma(x).previsto) < gestion.hoy(), "en Tokio es de un día anterior a hoy")
+        cambiarZona(Instant.parse("2026-12-28T17:02:00Z"), tokio, bangkok)
+        comprobar(bangkok, en(bangkok, 28, 21, 30))
+        cambiarZona(Instant.parse("2026-12-28T17:05:00Z"), bangkok, madrid)
+        comprobar(madrid, en(madrid, 28, 15, 30))
+        assertTrue(en(madrid, 28, 23, 30) !in previstos())
+        gestion.actualizarVentana()
+        comprobar(madrid, en(madrid, 28, 15, 30))
+    }
+
+    /**
+     * D-239(5): pauta diaria a las 22:00 y a las 23:30; a las 18:00 de Madrid del 28-12, paso a Tokio (02:00 del 29).
+     * Las dos pasan a su hora del 28 en Tokio, atrasadas. La de las 22:00 ya venció al moverla (a las 23:30 de Tokio)
+     * y no da ningún aviso; la de las 23:30 solo da su aviso de toma vencida, a las 22:00 del 29 de Tokio. También
+     * BR-036c, BR-046a, ADR-004.
+     */
+    @Test
+    fun d239_unaTomaYaVencidaAlMoverlaNoAvisaYLaOtraSoloAvisaDeQueVence() = runTest {
+        diaria(h(22), h(23, 30))
+        val de22 = tomaEn(en(madrid, 28, 22)).id
+        val de2330 = tomaEn(en(madrid, 28, 23, 30)).id
+        cambiarZona(en(madrid, 28, 18), madrid, tokio)
+        assertEquals(en(tokio, 28, 22), toma(de22).previsto)
+        assertEquals(en(tokio, 28, 23, 30), toma(de2330).previsto)
+        val plan = avisos()
+        assertTrue(plan.none { it.tomaId == de22 }, "la ya vencida no avisa")
+        assertEquals(
+            listOf(es.botifam.dominio.avisos.Aviso(en(tokio, 29, 22), es.botifam.dominio.avisos.TipoAviso.Vencida, de2330)),
+            plan.filter { it.tomaId == de2330 },
+        )
+    }
+
+    /**
+     * Consecuencia de ADR-005 (las tomas conservan su identificador) en el escenario «Cambio de zona hacia el este con
+     * la toma del día pendiente» de F005: a las 11:00 de Madrid, paso a Moscú; la toma pasa a las 12:30 de Moscú con
+     * el mismo id. También BR-036c.
+     */
+    @Test
+    fun d239_alEsteLaTomaMovidaConservaSuIdentificador() = runTest {
+        reloj.instante = en(madrid, 28, 11)
+        diaria(h(12, 30))
+        val id = tomaEn(en(madrid, 28, 12, 30)).id
+        cambiarZona(en(madrid, 28, 11), madrid, moscu)
+        assertEquals(id, tomaEn(en(moscu, 28, 12, 30)).id)
+    }
+
+    /**
+     * Consecuencia de ADR-005 (las tomas conservan su identificador), hacia el oeste: a las 18:00 de Madrid, con la
+     * toma de las 20:00 pendiente, paso a Nueva York; la toma pasa a las 20:00 de Nueva York con el mismo id. También
+     * BR-036c.
+     */
+    @Test
+    fun d239_alOesteLaTomaFuturaMovidaConservaSuIdentificador() = runTest {
+        diaria(h(20))
+        val id = tomaEn(en(madrid, 28, 20)).id
+        cambiarZona(en(madrid, 28, 18), madrid, nuevaYork)
+        assertEquals(id, tomaEn(en(nuevaYork, 28, 20)).id)
+    }
+
+    /**
+     * Decisión 1A del plan del ciclo (destino que no corresponde a la pauta): suspensión programada desde las 20:00
+     * de Madrid del 28-12 hasta el 29-12 y la toma de las 19:00 pendiente; a las 12:00 de Madrid, paso a Lisboa. Las
+     * 19:00 de Lisboa son las 20:00 de Madrid, ya en la suspensión: no queda ninguna toma del 28 ni ninguna en la
+     * suspensión, y el 30 corresponde a las 19:00 de Lisboa. También BR-028, D-239(1), D-118.
+     */
+    @Test
+    fun d239_unDestinoEnUnaSuspensionProgramadaNoDejaTomaEnLaSuspension() = runTest {
+        reloj.instante = en(madrid, 28, 12)
+        val suspension = Suspension("s", en(madrid, 28, 20), hasta = LocalDate(2026, 12, 29))
+        diaria(h(19), suspensiones = listOf(suspension))
+        assertTrue(en(madrid, 28, 19) in previstos()) // la toma de las 19:00 existe antes del cambio
+        cambiarZona(en(madrid, 28, 12), madrid, lisboa)
+        assertTrue(previstos().none { suspension.cubre(it, lisboa) }, "ninguna toma en la suspensión")
+        assertTrue(previstos().none { it < en(lisboa, 29, 0) }, "ninguna toma del 28")
+        assertTrue(en(lisboa, 30, 19) in previstos())
+    }
+
+    /**
+     * Decisión 1A del plan del ciclo, variante con un cambio de pauta programado: pauta diaria a las 19:00 y, desde
+     * las 20:00 de Madrid del 28-12, a las 21:00; a las 12:00 de Madrid, paso a Lisboa. Las 19:00 de Lisboa caen ya en
+     * la pauta nueva: el 28 solo queda la toma de las 21:00 de Lisboa. También BR-033, D-095, D-239(1).
+     */
+    @Test
+    fun d239_unDestinoTrasLaEntradaEnVigorDeUnCambioDePautaSigueLaPautaNueva() = runTest {
+        reloj.instante = en(madrid, 28, 12)
+        diaria(h(19), programada = es.botifam.dominio.tratamientos.PautaProgramada(Pauta.HorariosDiarios(listOf(h(21))), en(madrid, 28, 20)))
+        assertTrue(en(madrid, 28, 19) in previstos()) // la toma de las 19:00 existe antes del cambio
+        cambiarZona(en(madrid, 28, 12), madrid, lisboa)
+        assertEquals(listOf(en(lisboa, 28, 21)), previstos().filter { it < en(lisboa, 29, 0) })
+    }
+
+    /**
+     * Pauta diaria a las 08:00 y a las 16:00; la de las 08:00 del 28-12 se realiza y a las 09:00 de Madrid el
+     * dispositivo pasa a Tokio (+8 h): las 16:00 de Tokio son el instante de la realizada.
+     */
+    private suspend fun realizadaYDestinoOcupado(): Pair<String, String> {
+        reloj.instante = en(madrid, 28, 8, 5)
+        diaria(h(8), h(16))
+        val realizada = tomaEn(en(madrid, 28, 8)).id
+        val de16 = tomaEn(en(madrid, 28, 16)).id
+        assertEquals(GestionTomas.Resultado.Hecho, gestion.realizar(realizada, en(madrid, 28, 8, 5), null))
+        assertEquals(en(madrid, 28, 8), en(tokio, 28, 16))
+        cambiarZona(en(madrid, 28, 9), madrid, tokio)
+        return realizada to de16
+    }
+
+    /**
+     * Decisión 2A del plan del ciclo (choque con una toma que no se mueve): la toma de las 16:00 pasa a las 16:00 de
+     * Tokio aunque allí esté la realizada; se conserva, con su id, pendiente y atrasada, separada de la realizada
+     * menos de un segundo, y la realizada no cambia. También BR-036c, D-239(1), D-160, ADR-005.
+     */
+    @Test
+    fun d239_unaTomaCuyoDestinoCoincideConUnaResueltaSeConservaJuntoAElla() = runTest {
+        val (realizada, de16) = realizadaYDestinoOcupado()
+        val movida = toma(de16)
+        assertEquals(EstadoToma.Pendiente, movida.estado)
+        assertTrue(movida.previsto > en(tokio, 28, 16) && movida.previsto < en(tokio, 28, 16, 0) + kotlin.time.Duration.parse("1s"), "junto a las 16:00 de Tokio: ${movida.previsto}")
+        assertTrue(movida.previsto < reloj.ahora(), "atrasada")
+        assertEquals(en(madrid, 28, 8), toma(realizada).previsto)
+        assertEquals(EstadoToma.Realizada, toma(realizada).estado)
+    }
+
+    /**
+     * Decisión 2A del plan del ciclo: la toma separada de la realizada sigue reconocida por su horario en un cambio
+     * posterior. Al volver a Madrid a las 09:10, la toma conserva su instante y no aparece otra a las 16:00 de Madrid
+     * del 28-12, tampoco al completar de nuevo la ventana. También D-231(1)(2), D-235(1), BR-036c.
+     */
+    @Test
+    fun d231_unaTomaSeparadaDeUnaResueltaNoSeRepiteAlVolverALaZonaAnterior() = runTest {
+        val (_, de16) = realizadaYDestinoOcupado()
+        val instante = toma(de16).previsto
+        cambiarZona(en(madrid, 28, 9, 10), tokio, madrid)
+        assertEquals(instante, toma(de16).previsto)
+        assertTrue(en(madrid, 28, 16) !in previstos())
+        gestion.actualizarVentana()
+        assertTrue(en(madrid, 28, 16) !in previstos())
     }
 }

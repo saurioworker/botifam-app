@@ -105,6 +105,7 @@ import es.botifam.ui.recursos.*
 import es.botifam.ui.tratamientos.FiltroMiembros
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
@@ -116,7 +117,7 @@ fun PantallaHoy(dependencias: Dependencias, alCorregirInventario: (String) -> Un
     val vm = viewModel {
         HoyViewModel(
             dependencias.gestionTomas, dependencias.gestionTratamientos, dependencias.gestionMiembros, dependencias.gestionBotiquin,
-            dependencias.ajustesGrupo, dependencias.filtroMiembro, dependencias.reloj.zona(),
+            dependencias.ajustesGrupo, dependencias.filtroMiembro,
         )
     }
     val e by vm.estado.collectAsStateWithLifecycle()
@@ -278,7 +279,7 @@ fun PantallaHoy(dependencias: Dependencias, alCorregirInventario: (String) -> Un
     hoja?.let { HojaRegistro(it, vm, dependencias, alCorregirInventario) }
     detalle?.let { DetalleToma(it, vm, dependencias) }
     noPautada?.let { HojaNoPautada(it, e, vm, dependencias, alCorregirInventario) }
-    posponer?.let { HojaPosponer(it, vm, dependencias) }
+    posponer?.let { HojaPosponer(it, e.zona ?: dependencias.reloj.zona(), vm, dependencias) }
     // Desde la notificación o al confirmar, si la toma ya no se puede posponer (D-161).
     if (noPosponible) {
         AlertDialog(
@@ -289,9 +290,12 @@ fun PantallaHoy(dependencias: Dependencias, alCorregirInventario: (String) -> Un
     }
 }
 
-/** Hoja de posponer de Hoy (F007, D-160, D-176): la común de `Posponer.kt`. */
+/**
+ * Hoja de posponer de Hoy (F007, D-160, D-176): la común de `Posponer.kt`. Recibe la zona del estado de Hoy para
+ * dibujarse de nuevo al cambiar de zona aunque la hoja no cambie (D-238(1)).
+ */
 @Composable
-private fun HojaPosponer(h: HoyViewModel.HojaPosponer, vm: HoyViewModel, dependencias: Dependencias) {
+private fun HojaPosponer(h: HoyViewModel.HojaPosponer, zona: TimeZone, vm: HoyViewModel, dependencias: Dependencias) {
     val f = h.fila
     HojaPosponerToma(
         medicamento = f.medicamento.nombreVisible,
@@ -299,7 +303,7 @@ private fun HojaPosponer(h: HoyViewModel.HojaPosponer, vm: HoyViewModel, depende
         toma = f.toma,
         elegida = h.elegida,
         error = h.error,
-        zona = dependencias.reloj.zona(),
+        zona = zona,
         hoy = dependencias.gestionTomas.hoy(),
         ahora = dependencias.reloj.ahora(),
         alElegirHora = vm::elegirHora,

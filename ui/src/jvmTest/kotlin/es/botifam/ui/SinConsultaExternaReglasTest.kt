@@ -35,8 +35,9 @@ class SinConsultaExternaReglasTest {
 
     /**
      * También D-227(3). Escenario «Sin permiso de Internet» de F015: el manifiesto de la app no declara
-     * `android.permission.INTERNET`; «Código fuente» delega la consulta en otra app. El manifiesto combinado de release
-     * se comprueba a mano al cerrar el ciclo (plan.md, punto 9 de la lista manual).
+     * `android.permission.INTERNET`; «Código fuente» delega la consulta en otra app. El manifiesto combinado de release,
+     * con los permisos que añadan las dependencias, lo comprueba la tarea `:androidApp:comprobarDependenciasRelease`
+     * (D-233(3)).
      */
     @Test
     fun br101_elManifiestoNoDeclaraElPermisoDeInternet() {

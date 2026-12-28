@@ -67,7 +67,7 @@ import org.jetbrains.compose.resources.stringResource
 private fun vmHistorial(dependencias: Dependencias) = viewModel {
     HoyViewModel(
         dependencias.gestionTomas, dependencias.gestionTratamientos, dependencias.gestionMiembros, dependencias.gestionBotiquin,
-        dependencias.ajustesGrupo, dependencias.filtroMiembro, dependencias.reloj.zona(),
+        dependencias.ajustesGrupo, dependencias.filtroMiembro,
     )
 }
 

@@ -54,6 +54,27 @@ internal object FuentesDePrueba {
         return texto.substring(inicio, cierre(texto, inicio, '{', '}') + 1)
     }
 
+    /**
+     * Argumentos entre paréntesis de [llamada] (un elemento de [llamadas]), separados por las comas de primer nivel y sin
+     * espacios en los extremos. No incluye la lambda que sigue al `)`.
+     */
+    fun argumentos(llamada: String): List<String> {
+        val abre = llamada.indexOf('(')
+        val dentro = llamada.substring(abre + 1, cierre(llamada, abre, '(', ')'))
+        val partes = mutableListOf<String>()
+        var nivel = 0
+        var inicio = 0
+        dentro.forEachIndexed { i, ch ->
+            when (ch) {
+                '(', '{', '[' -> nivel++
+                ')', '}', ']' -> nivel--
+                ',' -> if (nivel == 0) { partes += dentro.substring(inicio, i); inicio = i + 1 }
+            }
+        }
+        partes += dentro.substring(inicio)
+        return partes.map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
     /** Índice del carácter que cierra el [abre] de la posición [desde]. */
     private fun cierre(texto: String, desde: Int, abre: Char, cierra: Char): Int {
         var nivel = 0

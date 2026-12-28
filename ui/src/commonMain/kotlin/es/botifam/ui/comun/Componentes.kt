@@ -309,14 +309,15 @@ fun <T> ListaEnTarjeta(elementos: List<T>, modifier: Modifier = Modifier, fila: 
 }
 
 /**
- * Fila de lista: contenido a la izquierda y, si se puede abrir, un chevron a la derecha. [rol], si se da, es su rol
- * para TalkBack (en «Acerca de», `Role.Button`); [etiquetaAccion], si se da, el nombre de su acción (onClickLabel),
- * p. ej. «Abrir en el navegador». Nulos por defecto: las demás filas de la app se anuncian como hasta ahora.
+ * Fila de lista: contenido a la izquierda y, si se puede abrir, un chevron a la derecha. Si tiene acción
+ * ([alPulsar] no nulo), es pulsable y TalkBack la anuncia con el rol [rol], botón por defecto (D-232); sin acción
+ * no es pulsable ni tiene rol. [etiquetaAccion], si se da, es el nombre de su acción (onClickLabel),
+ * p. ej. «Abrir en el navegador».
  */
 @Composable
 fun FilaNavegable(
     alPulsar: (() -> Unit)?,
-    rol: Role? = null,
+    rol: Role? = Role.Button,
     etiquetaAccion: String? = null,
     contenido: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {

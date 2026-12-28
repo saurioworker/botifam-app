@@ -475,6 +475,7 @@
     <string name="alarma_silenciar">Silencia</string>
     <string name="alarma_cerrar">Tanca</string>
     <string name="alarma_silenciada">Silenciada</string>
+    <string name="alarma_nueva_anuncio">Nova alarma, %1$s, %2$s, %3$s, %4$s</string>
     <string name="alarma_pospuesta_hoy">Ajornada: avui, %1$s</string>
     <string name="alarma_pospuesta_manana">Ajornada: demà, %1$s</string>
     <string name="alarma_no_disponible_exactas">L’alarma de presa no està disponible: falta el permís d’alarmes exactes. S’avisarà amb un recordatori normal.</string>

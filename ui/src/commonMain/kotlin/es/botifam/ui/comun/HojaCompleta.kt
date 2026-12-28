@@ -33,6 +33,8 @@ internal fun HojaCompleta(titulo: String, alCerrar: () -> Unit, contenido: @Comp
         onDismissRequest = alCerrar,
         properties = propiedadesHojaCompleta(),
     ) {
+        // Con la pantalla de alarma, las teclas de volumen de la ventana de la hoja van a la pantalla (D-234(7)).
+        ReenvioTeclasDialogo()
         // La hoja dibuja detrás de las barras del sistema: sus iconos se fijan según el fondo (SV-7, D-209(3)(4)).
         BarrasSistemaHoja(iconosOscuros = iconosOscurosSobre(MaterialTheme.colorScheme.surface))
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -61,3 +63,7 @@ internal expect fun propiedadesHojaCompleta(): DialogProperties
 /** Fija el color de los iconos de las barras de estado y de navegación de la ventana de la hoja (D-209(3)(4)). */
 @Composable
 internal expect fun BarrasSistemaHoja(iconosOscuros: Boolean)
+
+/** En Android, pasa las teclas de la ventana del diálogo a `LocalReenvioTeclas` si la pantalla lo da (D-234(7)). */
+@Composable
+internal expect fun ReenvioTeclasDialogo()

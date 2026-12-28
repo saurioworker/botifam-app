@@ -12,3 +12,8 @@ internal actual fun propiedadesHojaCompleta(): DialogProperties =
 internal actual fun BarrasSistemaHoja(iconosOscuros: Boolean) {
     // Sin barras del sistema en la JVM.
 }
+
+@Composable
+internal actual fun ReenvioTeclasDialogo() {
+    // Sin teclas de volumen que reenviar en la JVM.
+}

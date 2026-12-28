@@ -50,6 +50,17 @@ class RepositorioTomasSql(
         q.cambiarPrevisto(previsto.toEpochMilliseconds(), previstoPauta?.toEpochMilliseconds(), tomaId)
     }
 
+    override suspend fun moverPendientes(cambios: Map<String, Pair<Instant, Instant?>>): Unit = withContext(io) {
+        // Dos pasadas en una transacción, como moverMarcas: primero se apartan todas las tomas a −(destino), que no
+        // coincide con ningún instante real ni entre sí, y después se colocan en su destino. Así el destino de una
+        // puede ser el origen de otra sin romper UNIQUE (tratamiento_id, previsto) (D-239(1), ADR-003).
+        // `cambiarPrevisto` solo actúa sobre pendientes: las demás quedan intactas en las dos pasadas.
+        db.transaction {
+            cambios.forEach { (id, c) -> q.cambiarPrevisto(-c.first.toEpochMilliseconds(), c.second?.toEpochMilliseconds(), id) }
+            cambios.forEach { (id, c) -> q.cambiarPrevisto(c.first.toEpochMilliseconds(), c.second?.toEpochMilliseconds(), id) }
+        }
+    }
+
     override suspend fun consumosDe(tomaId: String): List<Consumo> = withContext(io) {
         q.consumosDe(tomaId).executeAsList().map {
             Consumo(it.toma_id, it.envase_id, Cantidad(it.cantidad), Instant.fromEpochMilliseconds(it.registrado_en))
@@ -71,11 +82,21 @@ class RepositorioTomasSql(
         }
     }
 
-    override suspend fun moverMarca(tratamientoId: String, de: Instant, a: Instant): Unit = withContext(io) {
+    override suspend fun cambiarHorasPauta(cambios: Map<String, Instant?>): Unit = withContext(io) {
+        db.transaction { cambios.forEach { (id, pauta) -> q.cambiarPrevistoPauta(pauta?.toEpochMilliseconds(), id) } }
+    }
+
+    override suspend fun moverMarcas(cambios: Map<Pair<String, Instant>, Instant>): Unit = withContext(io) {
+        // Primero se quitan todas las de origen y después se insertan las de destino, para no perder una marca
+        // cuyo destino coincide con el origen de otra (D-151, D-231).
         db.transaction {
-            db.tomaBorradaQueries.desmarcar(tratamientoId, de.toEpochMilliseconds())
-            db.tomaBorradaQueries.marcar(tratamientoId, a.toEpochMilliseconds())
+            cambios.keys.forEach { (t, de) -> db.tomaBorradaQueries.desmarcar(t, de.toEpochMilliseconds()) }
+            cambios.forEach { (de, a) -> db.tomaBorradaQueries.marcar(de.first, a.toEpochMilliseconds()) }
         }
+    }
+
+    override suspend fun quitarMarcas(marcas: Collection<Pair<String, Instant>>): Unit = withContext(io) {
+        db.transaction { marcas.forEach { (t, previsto) -> db.tomaBorradaQueries.desmarcar(t, previsto.toEpochMilliseconds()) } }
     }
 
     override suspend fun marcasEliminadas(): List<Pair<String, Instant>> = withContext(io) {

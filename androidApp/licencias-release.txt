@@ -1,0 +1,67 @@
+# Grupos de Maven de las dependencias externas de release (releaseRuntimeClasspath de :androidApp;
+# sin los módulos del proyecto) y la fila de «Licencias de terceros» que cubre cada uno (D-233, F015).
+# Formato: «grupo = fila», con la fila escrita igual que en la app; un grupo no se repite.
+# Se ignoran las líneas vacías y las que empiezan por #.
+# Quien cambie las dependencias actualiza esta lista en el mismo cambio y revisa la licencia de cada
+# grupo nuevo; si ninguna fila lo cubre, la fila nueva se decide como en D-227(5) (D-233(6)).
+# Lo comprueba ./gradlew :androidApp:comprobarDependenciasRelease, también en la integración continua.
+
+androidx.activity = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.annotation = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.appcompat = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.arch.core = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.autofill = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.collection = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.compose.animation = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.compose.foundation = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.compose.material = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.compose.material3 = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.compose.runtime = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.compose.ui = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.concurrent = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.core = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.cursoradapter = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.customview = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.drawerlayout = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.emoji2 = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.fragment = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.graphics = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.interpolator = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.lifecycle = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.loader = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.navigation = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.navigationevent = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.profileinstaller = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.resourceinspection = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.room = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.savedstate = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.sqlite = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.startup = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.tracing = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.vectordrawable = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.versionedparcelable = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.viewpager = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.window = Jetpack Compose, Compose Multiplatform, AndroidX
+androidx.work = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.androidx.lifecycle = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.androidx.navigation = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.androidx.navigationevent = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.androidx.savedstate = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.compose.animation = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.compose.annotation-internal = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.compose.collection-internal = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.compose.components = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.compose.foundation = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.compose.material = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.compose.material3 = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.compose.runtime = Jetpack Compose, Compose Multiplatform, AndroidX
+org.jetbrains.compose.ui = Jetpack Compose, Compose Multiplatform, AndroidX
+
+org.jetbrains.kotlin = Kotlin, kotlinx (coroutines, datetime, serialization)
+org.jetbrains.kotlinx = Kotlin, kotlinx (coroutines, datetime, serialization)
+
+app.cash.sqldelight = SQLDelight
+
+com.google.guava = Guava ListenableFuture, JetBrains Annotations, JSpecify
+org.jetbrains = Guava ListenableFuture, JetBrains Annotations, JSpecify
+org.jspecify = Guava ListenableFuture, JetBrains Annotations, JSpecify

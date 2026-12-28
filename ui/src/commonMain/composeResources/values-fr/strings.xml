@@ -475,6 +475,7 @@
     <string name="alarma_silenciar">Couper le son</string>
     <string name="alarma_cerrar">Fermer</string>
     <string name="alarma_silenciada">Son coupé</string>
+    <string name="alarma_nueva_anuncio">Nouvelle alarme, %1$s, %2$s, %3$s, %4$s</string>
     <string name="alarma_pospuesta_hoy">Reportée : aujourd’hui, %1$s</string>
     <string name="alarma_pospuesta_manana">Reportée : demain, %1$s</string>
     <string name="alarma_no_disponible_exactas">L’alarme de prise n’est pas disponible : l’autorisation des alarmes exactes manque. Un rappel normal sera utilisé.</string>

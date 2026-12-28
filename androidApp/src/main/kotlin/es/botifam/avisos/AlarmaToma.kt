@@ -17,8 +17,11 @@ import es.botifam.botiFam
 import es.botifam.dominio.avisos.ContenidoAviso
 import es.botifam.dominio.avisos.TipoAviso
 import es.botifam.dominio.avisos.TomaEnAlarma
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -46,6 +49,50 @@ object AlarmaToma {
 
     /** Instantes de alarma silenciados mientras vive el proceso; la pantalla los observa. */
     val silenciadas: StateFlow<Set<Long>> = _silenciadas.asStateFlow()
+
+    /** Notificación de alarma visible con lista: su instante, las tomas que lista y si está silenciada. */
+    data class AlarmaVisible(val instante: Long, val listadas: List<TomaEnAlarma>, val silenciada: Boolean)
+
+    private val _llegadas = MutableSharedFlow<AlarmaVisible>(extraBufferCapacity = 64)
+
+    /**
+     * Cada alarma que suena en el proceso, con su instante y las tomas que lista; `sonar` la emite tras publicar
+     * (D-234(1), (4)). La pantalla abierta la añade sin leer la bandeja, donde `notify` deja la notificación de forma
+     * asíncrona. Sin reproducción: quien se suscribe después vuelve a leer la bandeja. Con búfer, para que dos llegadas
+     * seguidas no se fundan en una.
+     */
+    val llegadas: SharedFlow<AlarmaVisible> = _llegadas.asSharedFlow()
+
+    /**
+     * Notificaciones de alarma visibles con lista, por instante ascendente. Anota las silenciadas en [silenciadas]
+     * (#15) y retira las de la versión anterior, sin lista.
+     */
+    fun leerTodas(context: Context): List<AlarmaVisible> {
+        val gestor = context.getSystemService(NotificationManager::class.java)
+        val todas = gestor.activeNotifications.filter { it.tag == TAG_ALARMA }.mapNotNull { n ->
+            val listadas = listadas(n)
+            if (listadas == null) {
+                // Versión anterior, sin lista de tomas: no hay nada que mostrar.
+                gestor.cancel(TAG_ALARMA, n.id)
+                return@mapNotNull null
+            }
+            val ms = n.notification.extras.getLong(EXTRA_INSTANTE_NOTIF, -1L).takeIf { it > 0 } ?: return@mapNotNull null
+            AlarmaVisible(ms, listadas, n.notification.extras.getBoolean(EXTRA_SILENCIADA, false))
+        }.sortedBy { it.instante }
+        val silenciadasVisibles = todas.filter { it.silenciada }.map { it.instante }
+        if (silenciadasVisibles.isNotEmpty()) _silenciadas.update { it + silenciadasVisibles }
+        return todas
+    }
+
+    /** Anota en [silenciadas] los `instantes` cuya notificación ya no está en la bandeja; las visibles mandan (#15). */
+    fun recordarSilenciadas(context: Context, instantes: Collection<Long>) {
+        val visibles = context.getSystemService(NotificationManager::class.java).activeNotifications
+            .filter { it.tag == TAG_ALARMA }
+            .map { it.notification.extras.getLong(EXTRA_INSTANTE_NOTIF, -1L) }
+            .toSet()
+        val retiradas = instantes.filter { it !in visibles }
+        if (retiradas.isNotEmpty()) _silenciadas.update { it + retiradas }
+    }
 
     /** Programa la alarma de reloj del instante (como en la PoC, C12). */
     fun programar(context: Context, ms: Long) {
@@ -91,6 +138,9 @@ object AlarmaToma {
         if (listadas.isEmpty()) return
         _silenciadas.update { it - ms }
         publicar(context, ms, listadas, contenido(context, listadas), silenciada = false, soloUnaVez = false)
+        // Avisa a la pantalla de alarma abierta con los datos de la alarma, que añade su tarjeta sin esperar a que la
+        // notificación figure en la bandeja (D-234(1), (4)).
+        _llegadas.emit(AlarmaVisible(ms, listadas, silenciada = false))
     }
 
     /**
@@ -115,26 +165,11 @@ object AlarmaToma {
         Log.i(TAG, "Alarma de toma de ${Instant.fromEpochMilliseconds(ms)} silenciada")
     }
 
-    /** Lista y estado de la notificación visible del instante, o nulo si no está en la bandeja o no tiene lista. */
-    fun leer(context: Context, ms: Long): Pair<List<TomaEnAlarma>, Boolean>? {
-        val n = visible(context, ms) ?: return null
-        val listadas = listadas(n) ?: return null
-        val silenciada = n.notification.extras.getBoolean(EXTRA_SILENCIADA, false)
-        if (silenciada) _silenciadas.update { it + ms }
-        return listadas to silenciada
-    }
-
-    /** Retira la notificación del instante si es de la versión anterior (sin lista de tomas). */
-    fun retirarSinLista(context: Context, ms: Long) {
-        val n = visible(context, ms) ?: return
-        if (listadas(n) == null) NotificationManagerCompat.from(context).cancel(TAG_ALARMA, n.id)
-    }
-
     /**
      * Aplica `GestionAvisos.revisarAlarma` a cada notificación de alarma visible (D-178(6)–(8), (12)): sin
      * pendientes, la retira; si alguna toma salió por resolverse, posponerse o eliminarse, la silencia con la
      * lista nueva; si solo cambió la lista (una toma venció), la publica de nuevo conservando su estado. Las
-     * que no están en la bandeja no se tocan: una alarma deslizada no vuelve.
+     * que no están en la bandeja no se tocan: una alarma deslizada no vuelve, tampoco silenciada (#14, D-234(13)).
      */
     suspend fun revisar(context: Context) {
         val gestor = context.getSystemService(NotificationManager::class.java)
@@ -145,20 +180,20 @@ object AlarmaToma {
             val r = context.botiFam.gestionAvisos.revisarAlarma(listadas)
             when {
                 r.pendientes.isEmpty() -> {
+                    // Si la última toma salió por resolverse, posponerse o eliminarse, la alarma queda silenciada
+                    // (BR-096, D-178(6), (8)); si solo venció, no (D-178(13)).
+                    if (r.silenciar) _silenciadas.update { it + ms }
                     gestor.cancel(TAG_ALARMA, n.id)
                     Log.i(TAG, "Alarma de toma de ${Instant.fromEpochMilliseconds(ms)} retirada: sin tomas pendientes")
                 }
-                r.silenciar && !silenciada -> {
-                    _silenciadas.update { it + ms }
-                    gestor.cancel(TAG_ALARMA, n.id)
-                    publicar(context, ms, r.pendientes, contenido(context, r.pendientes), silenciada = true, soloUnaVez = false)
-                    Log.i(TAG, "Alarma de toma de ${Instant.fromEpochMilliseconds(ms)} silenciada por otra vía")
-                }
-                r.pendientes != listadas -> {
+                (r.silenciar && !silenciada) || r.pendientes != listadas -> {
+                    // Silenciada por otra vía (D-178(6), (8)) o con la lista nueva. El contenido se calcula antes del
+                    // cerrojo, que no admite suspender.
+                    if (r.silenciar) _silenciadas.update { it + ms }
                     val nuevo = contenido(context, r.pendientes)
                     // Si se silenció mientras se leía la base, se respeta (BR-096, D-178(2)); si ya no está en la
-                    // bandeja, no se repone. El cerrojo impide que `silenciar` se cuele entre la comprobación y la
-                    // publicación.
+                    // bandeja (deslizada), no se repone (#14, D-178(12), D-234(13)). El cerrojo impide que
+                    // `silenciar` se cuele entre la comprobación y la publicación.
                     synchronized(cerrojo) {
                         val actual = visible(context, ms) ?: return@forEach
                         val visibleSilenciada = actual.notification.extras.getBoolean(EXTRA_SILENCIADA, false)
@@ -167,6 +202,7 @@ object AlarmaToma {
                         if (yaSilenciada && !visibleSilenciada) gestor.cancel(TAG_ALARMA, n.id)
                         publicar(context, ms, r.pendientes, nuevo, silenciada = yaSilenciada, soloUnaVez = true)
                     }
+                    if (r.silenciar) Log.i(TAG, "Alarma de toma de ${Instant.fromEpochMilliseconds(ms)} silenciada por otra vía")
                 }
             }
         }

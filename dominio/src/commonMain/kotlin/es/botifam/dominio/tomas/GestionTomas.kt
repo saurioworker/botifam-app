@@ -12,11 +12,16 @@ import es.botifam.dominio.tratamientos.RepositorioTratamientos
 import es.botifam.dominio.tratamientos.Tratamiento
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
@@ -30,13 +35,27 @@ class GestionTomas(
 ) {
     fun observar(): Flow<List<Toma>> = tomas.observar()
 
+    /**
+     * Emite al terminar cada `recolocarPorCambioDeZona`, ya con las tomas recolocadas, también si la recolocación falla.
+     * Sin repetición: quien se suscribe después no recibe las señales anteriores (D-238(4)).
+     */
+    fun observarCambiosDeZona(): Flow<Unit> = cambiosDeZona.asSharedFlow()
+
+    private val cambiosDeZona = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
     fun ahora(): Instant = reloj.ahora()
+
+    /** Zona actual del dispositivo, leída del reloj en cada llamada (D-100, ADR-005). */
+    fun zona(): TimeZone = reloj.zona()
 
     fun hoy(): LocalDate = reloj.ahora().toLocalDateTime(reloj.zona()).date
 
     fun dia(instante: Instant): LocalDate = instante.toLocalDateTime(reloj.zona()).date
 
-    /** Completa la ventana de todos los tratamientos (D-111). Idempotente. */
+    /**
+     * Completa la ventana de todos los tratamientos (D-111). Idempotente. Antes de generar, quita las marcas de
+     * tomas eliminadas que no son de intervalo con instante anterior a hoy − 3 días a las 00:00 en la zona actual (D-236(2)).
+     */
     suspend fun actualizarVentana() {
         // Un cambio de pauta programado que ya ha entrado en vigor pasa a vigente (ADR-007).
         val ahora = reloj.ahora()
@@ -47,41 +66,107 @@ class GestionTomas(
         val finalizadoEn = tratamientos.todos().mapNotNull { t -> t.finalizadoEn?.let { t.id to it } }.toMap()
         val sobrantes = tomas.todas().filter { t -> t.estado == EstadoToma.Pendiente && finalizadoEn[t.tratamientoId]?.let { t.previsto >= it } == true }
         if (sobrantes.isNotEmpty()) tomas.borrarPendientes(sobrantes.map { it.id })
+        limpiarMarcas()
         val porTratamiento = (tomas.todas() + marcas()).groupBy { it.tratamientoId }
         val nuevas = tratamientos.todos().flatMap { t -> nuevasDe(t, porTratamiento[t.id].orEmpty(), hoy) }
         if (nuevas.isNotEmpty()) tomas.insertarSiFaltan(nuevas)
     }
 
     /**
-     * Tras un cambio de zona horaria (BR-036c, D-100, D-151, D-160, ADR-002):
-     * - las pendientes futuras de horario fijo, días de la semana, ciclo o calendario que no están pospuestas
-     *   se borran y la ventana las regenera a su hora local en la nueva zona;
-     * - una pendiente futura pospuesta no se borra: con la zona anterior conocida, su hora prevista y su hora
-     *   de la pauta pasan a la misma hora local en la nueva zona, aunque la de la pauta ya haya pasado;
-     * - las de intervalo, pasadas y resueltas no cambian.
+     * Tras un cambio de zona horaria (BR-036c, D-100, D-151, D-160, D-231, D-235, D-239, ADR-002, ADR-005):
+     * - con `anterior` conocida y distinta de la actual, las pendientes futuras de horario fijo, días de la semana,
+     *   ciclo o calendario se mueven y conservan su id (ADR-005), en una transacción ([RepositorioTomas.moverPendientes]):
+     *   - una no pospuesta pasa al instante de su horario en la nueva zona, aunque allí ya haya pasado, también en un
+     *     día anterior a hoy: queda atrasada (D-239(1));
+     *   - una pospuesta conserva su hora local pospuesta en la nueva zona, y su hora de la pauta pasa al instante de
+     *     su horario en la nueva zona (D-160);
+     *   - si el destino coincide con el instante de otra toma del tratamiento, se separa 1 ms; una no pospuesta
+     *     separada guarda su horario en `previstoPauta`, para que se siga reconociendo (D-231, D-235);
+     *   - una no pospuesta cuyo destino no corresponde a la pauta (fuera de su vigencia, en una suspensión o al otro
+     *     lado de la entrada en vigor de un cambio de pauta programado) se borra y la ventana genera lo que
+     *     corresponda (BR-028, BR-033);
+     *   - las demás tomas de esas modalidades conservan su instante, pero su hora de la pauta (`previstoPauta`)
+     *     pasa al instante de su horario en la nueva zona (nula si coincide con `previsto`), para que ese horario
+     *     no vuelva a generarse ese día, también tras varios cambios seguidos;
+     *   - las marcas de tomas eliminadas de esas modalidades pasan al instante de su horario en la nueva zona,
+     *     aunque ya hayan pasado.
+     *   El instante del horario lo da `GeneradorVentana.horarioEnZona`: si la hora de la pauta se desplazó por el
+     *   adelanto estacional de la zona anterior, cuenta el horario, no la hora desplazada (D-235).
+     *   Solo cambian las horas de la pauta y las marcas cuya fecha local en `anterior` es de `hoy − 2 días` o
+     *   posterior.
+     * - sin `anterior`, o si coincide con la actual, las pendientes futuras de esas modalidades que no están
+     *   pospuestas se borran y la ventana las regenera desde hoy a su hora local en la zona actual, y no se recoloca
+     *   nada más (D-231(5), D-239(4));
+     * - las de intervalo no cambian.
      */
     suspend fun recolocarPorCambioDeZona(anterior: TimeZone? = null) {
+        try {
+            recolocar(anterior)
+        } finally {
+            // La interfaz se recalcula y ajusta sus hojas sin esperar al pulso, también si la recolocación falla (D-238(4)).
+            cambiosDeZona.tryEmit(Unit)
+        }
+    }
+
+    private suspend fun recolocar(anterior: TimeZone?) {
         val ahora = reloj.ahora()
         val zona = reloj.zona()
-        val fijos = tratamientos.todos().filter { it.pauta !is Pauta.Intervalo }.map { it.id }.toSet()
-        val futuras = tomas.todas().filter { it.estado == EstadoToma.Pendiente && it.previsto > ahora && it.tratamientoId in fijos }
-        val (pospuestas, mover) = futuras.partition { it.previstoPauta != null }
-        if (mover.isNotEmpty()) tomas.borrarPendientes(mover.map { it.id })
-        // Sin la zona anterior no se pueden recolocar: se conservan sus instantes.
-        if (anterior != null && anterior != zona) {
-            pospuestas.forEach { p ->
-                // Si el instante queda ocupado por otra toma del tratamiento (UNIQUE), se separa 1 ms.
-                val ocupados = tomas.todas().filter { it.tratamientoId == p.tratamientoId && it.id != p.id }.map { it.previsto }.toSet()
-                var previsto = p.previsto.toLocalDateTime(anterior).toInstant(zona)
-                while (previsto in ocupados) previsto += 1.milliseconds
-                tomas.cambiarPrevisto(p.id, previsto, p.previstoPauta!!.toLocalDateTime(anterior).toInstant(zona))
-            }
-            // Las marcas de tomas eliminadas futuras pasan a la misma hora local en la nueva zona, para que la
-            // toma eliminada no reaparezca (D-151).
-            tomas.marcasEliminadas().filter { (t, previsto) -> t in fijos && previsto > ahora }.forEach { (t, previsto) ->
-                tomas.moverMarca(t, previsto, previsto.toLocalDateTime(anterior).toInstant(zona))
+        // Ni las de intervalo ni las no pautadas de un tratamiento «a demanda» siguen la hora local (BR-036c).
+        val fijos = tratamientos.todos().filter { it.pauta !is Pauta.Intervalo && it.pauta !is Pauta.ADemanda && !it.aDemanda }
+            .associateBy { it.id }
+        val (futuras, conservan) = tomas.todas().filter { it.tratamientoId in fijos }
+            .partition { it.estado == EstadoToma.Pendiente && it.previsto > ahora }
+        if (anterior == null || anterior == zona) {
+            // Sin la zona anterior no se pueden recolocar: se borran y la ventana las regenera desde hoy (D-239(4)).
+            val mover = futuras.filter { it.previstoPauta == null }
+            if (mover.isNotEmpty()) tomas.borrarPendientes(mover.map { it.id })
+            actualizarVentana()
+            return
+        }
+        fun enNuevaZona(instante: Instant) = instante.toLocalDateTime(anterior).toInstant(zona)
+        // El horario de la pauta en la nueva zona, aunque en la anterior se desplazara por el adelanto (D-235).
+        fun horarioEnNuevaZona(tratamientoId: String, instante: Instant) =
+            GeneradorVentana.horarioEnZona(fijos.getValue(tratamientoId), instante, anterior, zona)
+        // El mayor cambio de zona es de 26 h: «hoy» retrocede como mucho dos días de calendario.
+        val limite = ahora.toLocalDateTime(anterior).date.minus(2, DateTimeUnit.DAY)
+        fun reciente(instante: Instant) = instante.toLocalDateTime(anterior).date >= limite
+        // Destino de cada pendiente futura: (previsto, previstoPauta), o nulo si no corresponde a la pauta (1A).
+        val destinos = futuras.associate { f ->
+            val t = fijos.getValue(f.tratamientoId)
+            f.id to if (f.previstoPauta != null) {
+                enNuevaZona(f.previsto) to horarioEnNuevaZona(f.tratamientoId, f.previstoPauta)
+            } else {
+                horarioEnNuevaZona(f.tratamientoId, f.previsto)
+                    .takeIf { GeneradorVentana.vigente(t, it, zona) && t.pautaEn(it) == t.pautaEn(f.previsto) }
+                    ?.let { it to null }
             }
         }
+        // Si el destino queda ocupado por otra toma del tratamiento que no se mueve o por un destino ya asignado
+        // (UNIQUE), se separa 1 ms; una no pospuesta separada guarda su horario en previstoPauta (D-231, D-235).
+        val ocupados = conservan.groupBy { it.tratamientoId }.mapValues { (_, ts) -> ts.map { it.previsto }.toMutableSet() }.toMutableMap()
+        val cambios = futuras.sortedBy { it.previsto }.mapNotNull { f ->
+            val (destino, pauta) = destinos[f.id] ?: return@mapNotNull null
+            val enUso = ocupados.getOrPut(f.tratamientoId) { mutableSetOf() }
+            var previsto = destino
+            while (previsto in enUso) previsto += 1.milliseconds
+            enUso += previsto
+            f.id to (previsto to (pauta ?: destino.takeIf { it != previsto }))
+        }.toMap()
+        val borrar = futuras.filter { destinos[it.id] == null }.map { it.id }
+        if (borrar.isNotEmpty()) tomas.borrarPendientes(borrar)
+        if (cambios.isNotEmpty()) tomas.moverPendientes(cambios)
+        // Las que conservan su instante (resueltas o atrasadas) ocupan su horario en la nueva zona, para que la
+        // ventana no lo vuelva a generar ese día (D-231(1)(2)(3), D-235).
+        val horasPauta = conservan.filter { reciente(it.horaPauta) }.mapNotNull { t ->
+            val nueva = horarioEnNuevaZona(t.tratamientoId, t.horaPauta).takeIf { it != t.previsto }
+            if (nueva == t.previstoPauta) null else t.id to nueva
+        }.toMap()
+        if (horasPauta.isNotEmpty()) tomas.cambiarHorasPauta(horasPauta)
+        // Las marcas de tomas eliminadas pasan a su horario en la nueva zona, aunque ya hayan pasado, para que
+        // la toma eliminada no reaparezca (D-151, D-231(1), D-235).
+        val marcas = tomas.marcasEliminadas().filter { (t, previsto) -> t in fijos && reciente(previsto) }
+            .associateWith { (t, previsto) -> horarioEnNuevaZona(t, previsto) }.filter { (de, a) -> de.second != a }
+        if (marcas.isNotEmpty()) tomas.moverMarcas(marcas)
         actualizarVentana()
     }
 
@@ -335,22 +420,28 @@ class GestionTomas(
 
     /**
      * Elimina del historial tomas realizadas u omitidas (F011, BR-083..086): definitivo, sin devolver
-     * existencias ni cambiar tratamientos. Ignora las pendientes. Devuelve cuántas se eliminaron.
+     * existencias ni cambiar tratamientos. Ignora las pendientes. Dejan marca las de hoy − 2 días o posterior en
+     * la zona actual y todas las de intervalo, salvo las no pautadas (D-236(1), D-154). Después quita las marcas
+     * antiguas (D-236(2)). Devuelve cuántas se eliminaron.
      */
     suspend fun eliminarDelHistorial(ids: Collection<String>): Int {
         val resueltas = tomas.todas().filter { it.id in ids && it.estado != EstadoToma.Pendiente }
-        if (resueltas.isNotEmpty()) tomas.eliminar(resueltas.map { it.id }, marcasPara(resueltas))
+        if (resueltas.isNotEmpty()) {
+            eliminarConMarcas(resueltas)
+            limpiarMarcas()
+        }
         return resueltas.size
     }
 
     /**
      * Elimina una toma desde Hoy, en cualquier estado (D-151). Una pendiente equivale a omitirla y
      * eliminarla: desaparece sin constancia y, en un intervalo, la serie sigue desde su hora prevista.
-     * No devuelve existencias, tampoco si es no pautada (BR-085, D-154). Después se completa la ventana.
+     * No devuelve existencias, tampoco si es no pautada (BR-085, D-154). Deja marca con el mismo criterio que
+     * [eliminarDelHistorial] (D-236(1)). Después se completa la ventana.
      */
     suspend fun eliminar(tomaId: String): Boolean {
         val toma = tomas.todas().firstOrNull { it.id == tomaId } ?: return false
-        tomas.eliminar(listOf(toma.id), marcasPara(listOf(toma)))
+        eliminarConMarcas(listOf(toma))
         actualizarVentana()
         return true
     }
@@ -377,16 +468,43 @@ class GestionTomas(
     }
 
     /**
-     * Qué tomas eliminadas dejan marca para no regenerarse (D-132): las de hoy en adelante y, en los
-     * intervalos, todas, porque la serie se calcula desde la última toma (D-151). Las no pautadas nunca:
-     * su tratamiento «a demanda» no genera tomas (D-154).
+     * Qué instantes eliminados dejan marca para no regenerarse (D-132, D-236(1)): los de hoy − 2 días o posterior
+     * en la zona actual y, en los intervalos, todos, porque la serie se calcula desde la última toma (D-151). Las
+     * no pautadas nunca: su tratamiento «a demanda» no genera tomas (D-154). Hoy − 2 cubre el mayor retroceso de
+     * «hoy» al cambiar de zona (BR-087).
      */
-    private suspend fun marcasPara(eliminadas: List<Toma>): Set<String> {
-        val desde = hoy().atStartOfDayIn(reloj.zona())
+    private suspend fun criterioDeMarca(): (String, Instant) -> Boolean {
+        val desde = hoy().minus(2, DateTimeUnit.DAY).atStartOfDayIn(reloj.zona())
         val todos = tratamientos.todos()
         val intervalos = todos.filter { it.pauta is Pauta.Intervalo }.map { it.id }.toSet()
         val aDemanda = todos.filter { it.aDemanda }.map { it.id }.toSet()
-        return eliminadas.filter { it.tratamientoId !in aDemanda && (it.previsto >= desde || it.tratamientoId in intervalos) }.map { it.id }.toSet()
+        return { tratamientoId, instante -> tratamientoId !in aDemanda && (instante >= desde || tratamientoId in intervalos) }
+    }
+
+    /**
+     * Elimina las tomas dejando marca según [criterioDeMarca]. La hora de la pauta de una pospuesta la marca
+     * siempre el repositorio (D-160); si no cumple el criterio y no estaba ya marcada, se quita justo después
+     * (D-236(1), decisión 1A del ciclo).
+     */
+    private suspend fun eliminarConMarcas(eliminadas: List<Toma>) {
+        val deja = criterioDeMarca()
+        val previas = tomas.marcasEliminadas().toSet()
+        tomas.eliminar(eliminadas.map { it.id }, eliminadas.filter { deja(it.tratamientoId, it.previsto) }.map { it.id }.toSet())
+        val sobrantes = eliminadas.mapNotNull { t -> t.previstoPauta?.let { t.tratamientoId to it } }
+            .filter { (t, p) -> !deja(t, p) && (t to p) !in previas }
+        if (sobrantes.isNotEmpty()) tomas.quitarMarcas(sobrantes)
+    }
+
+    /**
+     * Quita las marcas de tomas eliminadas anteriores a hoy − 3 días a las 00:00 en la zona actual, salvo las de
+     * los tratamientos cuya pauta vigente es de intervalo (D-236(2), D-151, ADR-002). El día de más sobre el umbral
+     * de [criterioDeMarca] conserva las marcas que un cambio de zona aún puede recolocar.
+     */
+    private suspend fun limpiarMarcas() {
+        val limite = hoy().minus(3, DateTimeUnit.DAY).atStartOfDayIn(reloj.zona())
+        val intervalos = tratamientos.todos().filter { it.pauta is Pauta.Intervalo }.map { it.id }.toSet()
+        val antiguas = tomas.marcasEliminadas().filter { (t, p) -> t !in intervalos && p < limite }
+        if (antiguas.isNotEmpty()) tomas.quitarMarcas(antiguas)
     }
 
     companion object {

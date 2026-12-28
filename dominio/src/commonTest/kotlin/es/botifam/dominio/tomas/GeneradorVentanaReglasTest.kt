@@ -114,6 +114,22 @@ class GeneradorVentanaReglasTest {
         assertEquals(Instant.parse("2026-10-25T00:30:00Z"), r.first().previsto) // primera ocurrencia (UTC+2)
     }
 
+    /**
+     * D-235(1): el 28-03-2027 la toma de las 02:30 de Madrid cae a las 03:30 (01:30 UTC); su horario en Reikiavik
+     * son las 02:30 (02:30 UTC), no las 03:30. También BR-036a, BR-036c, D-032, D-231(1). Base de los escenarios
+     * «Cambio de zona con la toma del día desplazada por el adelanto estacional…» de F005.
+     */
+    @Test
+    fun d235_elHorarioDesplazadoPorElAdelantoEstacionalPasaALaHoraDeLaPautaEnLaNuevaZona() {
+        val tr = t(Pauta.HorariosDiarios(listOf(h(2, 30))), inicio = LocalDate(2027, 3, 1))
+        val desplazada = LocalDateTime(2027, 3, 28, 3, 30).toInstant(madrid)
+        assertEquals(Instant.parse("2027-03-28T01:30:00Z"), desplazada)
+        assertEquals(
+            Instant.parse("2027-03-28T02:30:00Z"),
+            GeneradorVentana.horarioEnZona(tr, desplazada, madrid, TimeZone.of("Atlantic/Reykjavik")),
+        )
+    }
+
     /** También BR-038. */
     @Test
     fun br038a_intervaloSoloLaSiguiente() {

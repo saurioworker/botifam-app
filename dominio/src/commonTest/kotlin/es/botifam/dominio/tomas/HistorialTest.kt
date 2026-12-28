@@ -61,17 +61,17 @@ class HistorialTest {
     }
 
     @Test
-    fun lasPendientesNoSeEliminanYLasAnterioresAHoyNoDejanMarca() = runTest {
-        tratamientos.insertar(Tratamiento("t", "luis", "para", LocalDate(2026, 11, 12), pauta = Pauta.HorariosDiarios(listOf(Horario(LocalTime(8, 0), Cantidad.de(1))))))
-        reloj.instante = en(12, 9)
+    fun lasPendientesNoSeEliminanYLasAnterioresAlMargenNoDejanMarca() = runTest {
+        tratamientos.insertar(Tratamiento("t", "luis", "para", LocalDate(2026, 11, 11), pauta = Pauta.HorariosDiarios(listOf(Horario(LocalTime(8, 0), Cantidad.de(1))))))
+        reloj.instante = en(11, 9)
         gestion.actualizarVentana()
-        gestion.omitir(toma(12, 8).id)
+        gestion.omitir(toma(11, 8).id)
         reloj.instante = en(14, 11)
         gestion.actualizarVentana()
         val ids = tomasRepo.lista.value.map { it.id }
-        // Solo cuenta la omitida del día 12; las pendientes (13, 14, 15, 16) se quedan.
+        // Solo cuenta la omitida del día 11 (hoy − 3, fuera del margen de D-236); las pendientes se quedan.
         assertEquals(1, gestion.eliminarDelHistorial(ids))
-        assertEquals(listOf("13 8 P", "14 8 P", "15 8 P", "16 8 P"), horas())
+        assertEquals(listOf("12 8 P", "13 8 P", "14 8 P", "15 8 P", "16 8 P"), horas())
         assertTrue(tomasRepo.marcas.isEmpty())
     }
 

@@ -475,6 +475,7 @@
     <string name="alarma_silenciar">Silenciar</string>
     <string name="alarma_cerrar">Fechar</string>
     <string name="alarma_silenciada">Silenciada</string>
+    <string name="alarma_nueva_anuncio">Novo alarme, %1$s, %2$s, %3$s, %4$s</string>
     <string name="alarma_pospuesta_hoy">Adiada: hoje, %1$s</string>
     <string name="alarma_pospuesta_manana">Adiada: amanhã, %1$s</string>
     <string name="alarma_no_disponible_exactas">O alarme de toma não está disponível: falta a permissão de alarmes exatos. Será avisado com um lembrete normal.</string>

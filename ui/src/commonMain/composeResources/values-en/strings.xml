@@ -474,6 +474,7 @@
     <string name="alarma_silenciar">Silence</string>
     <string name="alarma_cerrar">Close</string>
     <string name="alarma_silenciada">Silenced</string>
+    <string name="alarma_nueva_anuncio">New alarm, %1$s, %2$s, %3$s, %4$s</string>
     <string name="alarma_pospuesta_hoy">Postponed: today, %1$s</string>
     <string name="alarma_pospuesta_manana">Postponed: tomorrow, %1$s</string>
     <string name="alarma_no_disponible_exactas">The dose alarm is not available: the exact alarms permission is missing. A normal reminder will be used.</string>

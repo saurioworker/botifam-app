@@ -32,7 +32,9 @@ object GeneradorVentana {
      * Nada antes del inicio, después del fin, desde la finalización ni durante una suspensión (BR-023a,
      * BR-026, BR-028). `ahora` indica qué suspensiones han empezado (D-122); sin él no cortan la serie.
      * Una toma existente ocupa su `previsto` y también su `previstoPauta`: una toma pospuesta no vuelve a
-     * generarse en la hora de la pauta (D-160, BR-046b).
+     * generarse en la hora de la pauta (D-160, BR-046b), ni el horario de una toma desplazada por un cambio de
+     * zona en su hora local de la nueva zona (D-231). Esa hora es la del horario en la nueva zona, también si en
+     * la zona anterior se desplazó por el adelanto estacional ([horarioEnZona], D-235).
      */
     fun faltan(t: Tratamiento, existentes: List<Toma>, hoy: LocalDate, zona: TimeZone, ahora: Instant? = null): List<TomaPrevista> {
         // Una toma pospuesta ocupa también la hora de la pauta: no vuelve a generarse allí (D-160, BR-046b).
@@ -40,7 +42,7 @@ object GeneradorVentana {
         return previstas(t, existentes, hoy, zona, ahora).filter { it.previsto !in ya && vigente(t, it.previsto, zona) }
     }
 
-    private fun vigente(t: Tratamiento, instante: Instant, zona: TimeZone): Boolean {
+    internal fun vigente(t: Tratamiento, instante: Instant, zona: TimeZone): Boolean {
         val dia = instante.toLocalDateTime(zona).date
         return dia >= t.inicio && (t.fin == null || dia <= t.fin) && (t.finalizadoEn == null || instante < t.finalizadoEn) &&
             !t.suspendidoEn(instante, zona)
@@ -107,5 +109,22 @@ object GeneradorVentana {
         val ultima = existentes.maxByOrNull { it.previsto } ?: return TomaPrevista(p.primeraToma, p.dosis)
         val ancla = ultima.anclaIntervalo ?: return null
         return TomaPrevista(ancla + p.minutos.minutes, p.dosis)
+    }
+
+    /**
+     * Instante en la zona `a` del horario de la pauta de `t` que en la zona `de` da `instante` (D-231(1), D-235).
+     * Busca, en la pauta que rige en `instante` (la programada desde su entrada en vigor, BR-033), el primer
+     * horario de su fecha local en `de` cuya hora, en esa fecha y en `de`, da `instante` aplicando D-032
+     * (BR-036a): las 02:30 inexistentes dan las 03:30 y una hora repetida, su primera ocurrencia. Devuelve esa
+     * fecha y hora del horario en `a`, también con D-032, como la generaría la ventana. Si ningún horario da
+     * `instante`, o la pauta es de intervalo, devuelve la misma fecha y hora local de `instante` en `a`.
+     */
+    fun horarioEnZona(t: Tratamiento, instante: Instant, de: TimeZone, a: TimeZone): Instant {
+        val local = instante.toLocalDateTime(de)
+        val d = local.date
+        // La misma pauta que generaría la toma: la programada desde su entrada en vigor (BR-033).
+        val pauta = t.programada?.takeIf { instante >= it.desde }?.pauta ?: t.pauta
+        val horario = pauta.horariosEn(d).orEmpty().sortedBy { it.hora }.firstOrNull { d.atTime(it.hora).toInstant(de) == instante }
+        return horario?.let { d.atTime(it.hora).toInstant(a) } ?: local.toInstant(a)
     }
 }

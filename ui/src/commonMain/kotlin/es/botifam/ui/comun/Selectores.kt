@@ -84,7 +84,11 @@ internal fun DialogoHora(h: LocalTime, alCerrar: () -> Unit, alElegir: (LocalTim
             }) { Text(stringResource(Res.string.aceptar)) }
         },
         dismissButton = { BotonContorno(onClick = alCerrar) { Text(stringResource(Res.string.cancelar)) } },
-        text = { TimePicker(state = estado) },
+        text = {
+            // Con la pantalla de alarma, las teclas de volumen de la ventana del selector van a la pantalla (D-234(7)).
+            ReenvioTeclasDialogo()
+            TimePicker(state = estado)
+        },
     )
 }
 

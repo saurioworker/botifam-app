@@ -26,12 +26,14 @@ interface RepositorioTratamientos {
      * las atrasadas de la pauta anterior (D-033, BR-033a). Anula cualquier cambio programado.
      * Antes de borrar, quita `previstoPauta` de las tomas cuya `previstoPauta >= desde`: un cambio de pauta
      * borra las marcas de tomas pospuestas desde su entrada en vigor; las anteriores quedan (D-160, F009).
+     * También anula, en tomas de cualquier estado, la exclusión que dejó un cambio de zona (D-231(4)).
      */
     suspend fun cambiarPauta(id: String, pauta: Pauta, desde: kotlin.time.Instant, omitirAtrasadas: Boolean)
 
     /**
      * Programa un cambio de pauta: borra las pendientes desde su entrada en vigor (D-061, D-095). Antes,
-     * quita `previstoPauta` desde `programada.desde`, como [cambiarPauta] (D-160, F009).
+     * quita `previstoPauta` desde `programada.desde`, en tomas de cualquier estado, como [cambiarPauta]
+     * (D-160, D-231(4), F009).
      */
     suspend fun programarPauta(id: String, programada: PautaProgramada)
 

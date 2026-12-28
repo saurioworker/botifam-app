@@ -1,3 +1,5 @@
+<img src="imagenes/icono.png" width="96" height="96" alt="BotiFam">
+
 # BotiFam
 
 [Español](#español) · [English](#english)
@@ -7,6 +9,14 @@
 ## Español
 
 BotiFam es una aplicación Android para organizar y recordar la medicación de una familia: quién debe tomar qué, cuánto y cuándo; qué tomas se hicieron o se omitieron; y cuándo hay que reponer o retirar un envase.
+
+<p>
+  <img src="imagenes/es-hoy.png" width="250" alt="Pantalla Hoy con las tomas del día">
+  <img src="imagenes/es-alarma.png" width="250" alt="Pantalla de alarma de toma">
+  <img src="imagenes/es-tratamientos.png" width="250" alt="Lista de tratamientos">
+</p>
+
+*Capturas con datos inventados.*
 
 > **Aviso.** BotiFam no es un producto sanitario. No diagnostica ni recomienda tratamientos, y no sustituye las indicaciones del médico o del farmacéutico. Un recordatorio no garantiza la toma: el móvil puede retrasarlo, silenciarlo o no mostrarlo.
 
@@ -22,6 +32,14 @@ BotiFam es una aplicación Android para organizar y recordar la medicación de u
 - Ocho idiomas (español, gallego, euskera, catalán, inglés, francés, alemán y portugués), tema claro u oscuro y tamaño de letra ajustable.
 
 **Privacidad.** Los datos se guardan solo en el móvil. La app no tiene cuenta, servidor, anuncios ni analítica, y no pide permiso de Internet. Política de privacidad: https://saurioworker.github.io/botifam-privacidad/
+
+### Primeros pasos
+
+1. **Crea tu grupo.** Al abrir la app por primera vez, escribe un nombre para la familia y el nombre o alias del primer miembro, que puedes ser tú. Con un solo miembro la app funciona igual.
+2. **Llena el botiquín.** En **Botiquín**, pulsa **Nuevo medicamento** e indica su nombre, la unidad en que se cuenta (comprimido, ml, gota…) y, si quieres, la concentración (por ejemplo, 400 mg). Al guardarlo, la app te pide el primer envase: cuántas unidades tiene y cuándo caduca. Puedes añadir más envases después con **Añadir envase**.
+3. **Crea los tratamientos.** En **Tratamientos**, pulsa **Nuevo tratamiento**, elige para quién es y qué medicamento toma, y define la pauta: horas, dosis de cada toma, días e inicio. A partir de ahí, las tomas aparecen en **Hoy** y la app te las recuerda.
+
+¿El tratamiento es para alguien que aún no está en el grupo? Añádelo desde **Más › Miembros › Nuevo miembro**.
 
 ### Instalación
 
@@ -77,6 +95,14 @@ Los componentes de terceros conservan sus licencias. La lista está en «Acerca 
 
 BotiFam is an Android app to organise and remember a family's medication: who has to take what, how much and when; which doses were taken or skipped; and when a pack needs to be restocked or thrown away.
 
+<p>
+  <img src="imagenes/en-hoy.png" width="250" alt="Today screen with the day's doses">
+  <img src="imagenes/en-alarma.png" width="250" alt="Dose alarm screen">
+  <img src="imagenes/en-tratamientos.png" width="250" alt="Treatment list">
+</p>
+
+*Screenshots with made-up data.*
+
 > **Notice.** BotiFam is not a medical device. It does not diagnose or recommend treatments, and it does not replace the instructions of your doctor or pharmacist. A reminder does not guarantee that a dose is taken: the phone may delay it, silence it or not show it.
 
 ### Features
@@ -91,6 +117,14 @@ BotiFam is an Android app to organise and remember a family's medication: who ha
 - Eight languages (Spanish, Galician, Basque, Catalan, English, French, German and Portuguese), light or dark theme and adjustable text size.
 
 **Privacy.** Data is stored only on the phone. The app has no account, server, ads or analytics, and it does not request Internet access. Privacy policy: https://saurioworker.github.io/botifam-privacidad/
+
+### Getting started
+
+1. **Create your group.** The first time you open the app, enter a name for the family and the name or nickname of the first member, which can be you. The app works just as well with a single member.
+2. **Fill the medicine cabinet.** In **Medicines**, tap **New medicine** and enter its name, the unit it is counted in (tablet, ml, drop…) and, if you like, its strength (for example, 400 mg). When you save it, the app asks for the first pack: how many units it holds and when it expires. You can add more packs later with **Add pack**.
+3. **Create the treatments.** In **Treatments**, tap **New treatment**, choose who it is for and which medicine they take, and set the schedule: times, dose for each intake, days and start date. From then on, the doses appear in **Today** and the app reminds you of them.
+
+Is the treatment for someone who is not in the group yet? Add them from **More › Members › New member**.
 
 ### Installation
 

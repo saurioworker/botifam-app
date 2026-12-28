@@ -22,7 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -121,14 +120,13 @@ fun PantallaAcercaDe(dependencias: Dependencias, alVolver: () -> Unit) {
                         Text(COPYRIGHT_BOTIFAM, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    FilaNavegable({ licencia = LICENCIA_BOTIFAM }, rol = Role.Button) {
+                    FilaNavegable({ licencia = LICENCIA_BOTIFAM }) {
                         Text(stringResource(Res.string.acerca_licencia_texto), style = MaterialTheme.typography.titleSmall)
                         Text(stringResource(Res.string.acerca_licencia_texto_detalle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     FilaNavegable(
                         { avisoSinApp = avisoSinAppTrasPulsar(dependencias.enlaces, avisoSinApp) },
-                        rol = Role.Button,
                         etiquetaAccion = stringResource(Res.string.acerca_abrir_navegador),
                     ) {
                         Text(stringResource(Res.string.acerca_codigo_fuente), style = MaterialTheme.typography.titleSmall)
@@ -148,7 +146,7 @@ fun PantallaAcercaDe(dependencias: Dependencias, alVolver: () -> Unit) {
             }
             CabeceraSeccion(stringResource(Res.string.licencias_titulo))
             ListaEnTarjeta(COMPONENTES) { c ->
-                FilaNavegable({ licencia = c }, rol = Role.Button) {
+                FilaNavegable({ licencia = c }) {
                     Text(c.nombre, style = MaterialTheme.typography.titleSmall)
                     Text(c.licencia, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

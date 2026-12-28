@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,7 +49,10 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
-/** P02 Hoy, P03 tomas sin resolver y P04 registrar u omitir (F006, F007). */
+/**
+ * P02 Hoy, P03 tomas sin resolver y P04 registrar u omitir (F006, F007). La zona es la actual del dispositivo,
+ * `tomas.zona()`, leída en cada cálculo (BR-036c, D-100).
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HoyViewModel(
     private val tomas: GestionTomas,
@@ -57,9 +61,7 @@ class HoyViewModel(
     botiquin: GestionBotiquin,
     ajustes: AjustesGrupo,
     filtro: MutableStateFlow<String?>,
-    private val zona: TimeZone,
 ) : ViewModel() {
-
     data class Fila(
         val toma: Toma,
         val tratamiento: es.botifam.dominio.tratamientos.Tratamiento,
@@ -105,13 +107,20 @@ class HoyViewModel(
         /** Medicamentos activos del botiquín y sus existencias utilizables, para la toma no pautada (D-152). */
         val medicamentos: List<Medicamento> = emptyList(),
         val utilizables: Map<String, Cantidad> = emptyMap(),
+        /** Zona con la que se calculó el estado (D-100). Cambia con la zona, para que la pantalla se dibuje de nuevo (D-238(1)(4)). */
+        val zona: TimeZone? = null,
     )
 
-    /** Reloj de la pantalla: cada 30 s, para las atrasadas y el cambio de día. */
-    private val pulso = flow {
-        while (true) {
-            emit(tomas.ahora())
-            delay(30_000)
+    /**
+     * Reloj de la pantalla: cada 30 s, para las atrasadas y el cambio de día. Con cada cambio de zona vuelve a
+     * empezar y emite enseguida la hora actual, para recalcular Hoy sin esperar (D-238(4)).
+     */
+    private val pulso = tomas.observarCambiosDeZona().onStart { emit(Unit) }.flatMapLatest {
+        flow {
+            while (true) {
+                emit(tomas.ahora())
+                delay(30_000)
+            }
         }
     }
 
@@ -165,7 +174,7 @@ class HoyViewModel(
             val med = d.medicamentos[tr.medicamentoId] ?: return@mapNotNull null
             // «Posponer» se ofrece en las pendientes de hoy que aún no han vencido (D-160, BR-046b).
             val posponible = t.estado == EstadoToma.Pendiente &&
-                Aplazamiento.opciones(t, tr, delTratamiento[tr.id].orEmpty(), ahora, zona) is OpcionesPosponer.Posible
+                Aplazamiento.opciones(t, tr, delTratamiento[tr.id].orEmpty(), ahora, tomas.zona()) is OpcionesPosponer.Posible
             // «Volver a pendiente»: no en una no pautada (D-152) ni en un tratamiento finalizado (D-198, D-199).
             val admite = !tr.aDemanda && GestionTomas.admiteVolverAPendiente(t, tr, hoy)
             Fila(t, tr, m, med, avisos[med.id].orEmpty(), t.atrasada(ahora), posponible, admite)
@@ -186,6 +195,7 @@ class HoyViewModel(
             porId = todas.associateBy { it.toma.id },
             medicamentos = d.medicamentos.values.filter { it.retiradoEn == null }.sortedBy { comparable(it.nombreCompleto) },
             utilizables = existencias.mapValues { it.value.utilizables },
+            zona = tomas.zona(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Estado())
 
@@ -353,7 +363,7 @@ class HoyViewModel(
     val hoja: StateFlow<Hoja?> = _hoja.asStateFlow()
 
     fun abrir(fila: Fila, realizar: Boolean) {
-        val ahora = tomas.ahora().toLocalDateTime(zona)
+        val ahora = tomas.ahora().toLocalDateTime(tomas.zona())
         _hoja.value = Hoja(fila, realizar, ahora.date, LocalTime(ahora.hour, ahora.minute), apunte = fila.toma.apunte.orEmpty())
         recalcular()
     }
@@ -410,7 +420,7 @@ class HoyViewModel(
                     _hoja.update { it?.copy(error = ErrorValidacion.CantidadInvalida) }
                     return@launch
                 }
-                val horaReal = h.fecha.atTime(h.hora).toInstant(zona)
+                val horaReal = h.fecha.atTime(h.hora).toInstant(tomas.zona())
                 tomas.validarHoraReal(h.fila.toma, horaReal)?.let { e ->
                     val limite = if (e == ErrorValidacion.HoraRealFutura) tomas.ahora() else tomas.anclaPrevia(h.fila.toma)
                     _hoja.update { it?.copy(error = e, limiteHora = limite) }
@@ -472,7 +482,7 @@ class HoyViewModel(
     fun elegirHora(hora: LocalTime) {
         val h = _posponer.value ?: return
         val ahora = tomas.ahora()
-        val elegida = Aplazamiento.horaElegida(hora, h.fila.toma, ahora, zona)
+        val elegida = Aplazamiento.horaElegida(hora, h.fila.toma, ahora, tomas.zona())
         _posponer.value = h.copy(elegida = elegida, error = Aplazamiento.validar(elegida, h.fila.toma, h.limite, ahora))
     }
 
@@ -510,7 +520,7 @@ class HoyViewModel(
 
     fun abrirNoPautada() {
         val e = estado.value
-        val ahora = tomas.ahora().toLocalDateTime(zona)
+        val ahora = tomas.ahora().toLocalDateTime(tomas.zona())
         // Se propone el miembro del filtro o, si solo hay uno, ese.
         val miembro = e.filtro?.id ?: e.miembros.singleOrNull()?.id
         _noPautada.value = NoPautada(miembroId = miembro, hora = LocalTime(ahora.hour, ahora.minute))
@@ -535,11 +545,73 @@ class HoyViewModel(
             _noPautada.update { it?.copy(confirmarInsuficiente = disponibles) }
             return
         }
-        val horaReal = tomas.dia(tomas.ahora()).atTime(n.hora).toInstant(zona)
+        val horaReal = tomas.dia(tomas.ahora()).atTime(n.hora).toInstant(tomas.zona())
         viewModelScope.launch {
             when (val r = tomas.registrarNoPautada(miembro, medicamento, dosis, horaReal, quedan, n.apunte)) {
                 is GestionTomas.Resultado.Rechazado -> fallo(r.error)
                 else -> _noPautada.value = null
+            }
+        }
+    }
+
+    // ---------- Hojas abiertas durante un cambio de zona (D-238) ----------
+
+    /** Última zona que ha visto el ViewModel: la de su creación o la de la última señal de cambio de zona. */
+    private var zonaVista: TimeZone = tomas.zona()
+
+    init {
+        viewModelScope.launch { tomas.observarCambiosDeZona().collect { alCambiarDeZona() } }
+    }
+
+    /**
+     * Ajusta las hojas abiertas a la nueva zona (D-238(1)–(3)): las horas de registro y de la toma no pautada
+     * muestran el mismo instante en la nueva zona o, si ya no es de hoy, la hora actual; la hoja de posponer
+     * recalcula su límite y valida de nuevo la hora elegida, o se cierra con el aviso si ya no se puede posponer.
+     */
+    private fun alCambiarDeZona() {
+        val nueva = tomas.zona()
+        if (nueva == zonaVista) return
+        val anterior = zonaVista
+        zonaVista = nueva
+        val ahora = tomas.ahora()
+        val ahoraLocal = ahora.toLocalDateTime(nueva)
+        val horaActual = LocalTime(ahoraLocal.hour, ahoraLocal.minute)
+        val hoy = ahoraLocal.date
+
+        _hoja.value?.takeIf { it.realizar }?.let { h ->
+            val local = h.fecha.atTime(h.hora).toInstant(anterior).toLocalDateTime(nueva)
+            val ajustada = if (tomas.dia(h.fila.toma.previsto) == hoy && local.date != hoy) {
+                h.copy(fecha = hoy, hora = horaActual, error = null, limiteHora = null)
+            } else {
+                h.copy(fecha = local.date, hora = LocalTime(local.hour, local.minute))
+            }
+            _hoja.update { actual -> if (actual === h) ajustada else actual }
+            recalcular()
+        }
+
+        _noPautada.value?.let { n ->
+            val instante = ahora.toLocalDateTime(anterior).date.atTime(n.hora).toInstant(anterior)
+            val local = instante.toLocalDateTime(nueva)
+            val ajustada = if (local.date != hoy) n.copy(hora = horaActual, error = null)
+            else n.copy(hora = LocalTime(local.hour, local.minute))
+            _noPautada.update { actual -> if (actual === n) ajustada else actual }
+        }
+
+        _posponer.value?.let { h ->
+            viewModelScope.launch {
+                val opciones = tomas.opcionesPosponer(h.fila.toma.id)
+                if (_posponer.value?.fila?.toma?.id != h.fila.toma.id) return@launch
+                if (opciones is OpcionesPosponer.Posible) {
+                    _posponer.update { actual ->
+                        actual?.copy(
+                            limite = opciones.limite,
+                            error = actual.elegida?.let { Aplazamiento.validar(it, actual.fila.toma, opciones.limite, tomas.ahora()) },
+                        )
+                    }
+                } else {
+                    _posponer.value = null
+                    _noPosponible.value = true
+                }
             }
         }
     }

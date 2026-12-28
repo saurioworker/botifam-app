@@ -13,10 +13,11 @@ import org.w3c.dom.Node
 
 /**
  * Tests de reglas de «Acerca de BotiFam» (F015, D-227): filas de licencias, títulos de las hojas, textos de licencia
- * incluidos, dirección y copyright, aviso sin navegador, cobertura de las dependencias de release, textos en los 8
- * idiomas y uso en la pantalla. Leen los archivos con rutas relativas al directorio de trabajo del test de Gradle (el del
- * módulo, `ui/`), como `RecursosReglasTest` y [FuentesDePrueba]. Lo propio de Android (abrir el navegador, TalkBack,
- * ajuste de línea, fondo) se comprueba en el móvil (plan.md, lista manual).
+ * incluidos, dirección y copyright, aviso sin navegador, lista de las dependencias de release
+ * (`androidApp/licencias-release.txt`, D-233(1)(5)), textos en los 8 idiomas y uso en la pantalla. Leen los archivos con
+ * rutas relativas al directorio de trabajo del test de Gradle (el del módulo, `ui/`), como `RecursosReglasTest` y
+ * [FuentesDePrueba]. Lo propio de Android (abrir el navegador, TalkBack, ajuste de línea, fondo) se comprueba en el móvil
+ * (plan.md, lista manual).
  */
 class PantallaAcercaDeReglasTest {
     private val recursos = File("src/commonMain/composeResources")
@@ -176,41 +177,81 @@ class PantallaAcercaDeReglasTest {
     // --- 7. Cobertura de las dependencias de release ---
 
     /**
-     * Grupos de Maven de `:androidApp:dependencies --configuration releaseRuntimeClasspath` del 2026-12-25 y la fila que
-     * los cubre (F015: Room y WorkManager son AndroidX). La lista es fija: una dependencia nueva se revisa a mano al
-     * cerrar el ciclo (plan.md, punto 9 de la lista manual).
+     * Lista de grupos de release y la fila que los cubre (D-233(1)), `androidApp/licencias-release.txt`, leída con la ruta
+     * relativa a `ui/`. Sustituye a la lista escrita en el test y a la revisión manual del plan de F015: que coincida con
+     * los grupos reales de `releaseRuntimeClasspath` lo comprueba la tarea `:androidApp:comprobarDependenciasRelease`
+     * (D-233(2)), sin tests de reglas (D-233(7)).
      */
-    private val gruposRelease = mapOf(
-        "androidx.activity" to compose, "androidx.annotation" to compose, "androidx.appcompat" to compose,
-        "androidx.arch.core" to compose, "androidx.autofill" to compose, "androidx.collection" to compose,
-        "androidx.compose.animation" to compose, "androidx.compose.foundation" to compose, "androidx.compose.material" to compose,
-        "androidx.compose.material3" to compose, "androidx.compose.runtime" to compose, "androidx.compose.ui" to compose,
-        "androidx.concurrent" to compose, "androidx.core" to compose, "androidx.cursoradapter" to compose,
-        "androidx.customview" to compose, "androidx.drawerlayout" to compose, "androidx.emoji2" to compose,
-        "androidx.fragment" to compose, "androidx.graphics" to compose, "androidx.interpolator" to compose,
-        "androidx.lifecycle" to compose, "androidx.loader" to compose, "androidx.navigation" to compose,
-        "androidx.navigationevent" to compose, "androidx.profileinstaller" to compose, "androidx.resourceinspection" to compose,
-        "androidx.room" to compose, "androidx.savedstate" to compose, "androidx.sqlite" to compose, "androidx.startup" to compose,
-        "androidx.tracing" to compose, "androidx.vectordrawable" to compose, "androidx.versionedparcelable" to compose,
-        "androidx.viewpager" to compose, "androidx.window" to compose, "androidx.work" to compose,
-        "org.jetbrains.androidx.lifecycle" to compose, "org.jetbrains.androidx.navigation" to compose,
-        "org.jetbrains.androidx.navigationevent" to compose, "org.jetbrains.androidx.savedstate" to compose,
-        "org.jetbrains.compose.animation" to compose, "org.jetbrains.compose.annotation-internal" to compose,
-        "org.jetbrains.compose.collection-internal" to compose, "org.jetbrains.compose.components" to compose,
-        "org.jetbrains.compose.foundation" to compose, "org.jetbrains.compose.material" to compose,
-        "org.jetbrains.compose.material3" to compose, "org.jetbrains.compose.runtime" to compose, "org.jetbrains.compose.ui" to compose,
-        "org.jetbrains.kotlin" to kotlin, "org.jetbrains.kotlinx" to kotlin,
-        "app.cash.sqldelight" to sqldelight,
-        "com.google.guava" to guava, "org.jetbrains" to guava, "org.jspecify" to guava,
-    )
+    private val listaRelease = File("../androidApp/licencias-release.txt")
 
-    /** También D-227(5). Escenario «Licencias de terceros completas» de F015: cada grupo de release tiene su fila en la lista, con Apache License 2.0. */
+    /** Línea de [listaRelease] que no está vacía ni empieza por `#`, con su número (desde 1). */
+    private data class LineaRelease(val numero: Int, val texto: String) {
+        override fun toString() = "línea $numero: «$texto»"
+    }
+
+    /** Líneas que cuentan de [listaRelease] (D-233(1)): se ignoran las vacías y las que empiezan por `#`. */
+    private fun lineasRelease(): List<LineaRelease> {
+        assertTrue(
+            listaRelease.isFile,
+            "No existe ${listaRelease.absolutePath}: falta androidApp/licencias-release.txt (D-233(1)), o el directorio de trabajo no es el del módulo ui/",
+        )
+        return listaRelease.readLines().mapIndexedNotNull { i, linea ->
+            if (linea.isBlank() || linea.startsWith("#")) null else LineaRelease(i + 1, linea)
+        }
+    }
+
+    /** Grupo y fila de una línea `grupo = fila`, separados por el primer ` = ` y sin espacios a los lados; `null` si no tiene ` = `. */
+    private fun grupoYFila(linea: LineaRelease): Pair<String, String>? =
+        if (" = " !in linea.texto) null
+        else linea.texto.substringBefore(" = ").trim() to linea.texto.substringAfter(" = ").trim()
+
+    /**
+     * También D-233(1)(5). Escenario «Licencias de terceros completas» de F015: la lista tiene al menos un grupo; una
+     * lista con solo comentarios haría pasar en vacío la comprobación de filas.
+     */
     @Test
-    fun f015_cadaDependenciaDeReleaseTieneSuFilaConSuLicencia() {
-        val filas = COMPONENTES.associate { it.nombre to it.licencia }
-        val sinFila = gruposRelease.filter { (_, fila) -> fila !in filas }.map { (g, fila) -> "$g → «$fila»" }
-        assertTrue(sinFila.isEmpty(), "Grupos de release sin fila en COMPONENTES:\n" + sinFila.joinToString("\n"))
-        gruposRelease.forEach { (g, fila) -> assertEquals(apache, filas.getValue(fila), "licencia de $g") }
+    fun f015_laListaDeReleaseTieneAlMenosUnGrupo() {
+        assertTrue(lineasRelease().isNotEmpty(), "androidApp/licencias-release.txt no tiene ninguna línea «grupo = fila»")
+    }
+
+    /**
+     * También D-233(1)(5). Escenario «Licencias de terceros completas» de F015: cada línea que no está vacía ni empieza
+     * por `#` tiene el formato `grupo = fila`, con ` = ` como separador y grupo y fila no vacíos; el fallo nombra la línea.
+     */
+    @Test
+    fun f015_cadaLineaDeLaListaDeReleaseTieneElFormatoGrupoIgualFila() {
+        val mal = lineasRelease().filter { linea ->
+            val partes = grupoYFila(linea)
+            partes == null || partes.first.isEmpty() || partes.second.isEmpty()
+        }
+        assertTrue(mal.isEmpty(), "Líneas de androidApp/licencias-release.txt sin el formato «grupo = fila»:\n" + mal.joinToString("\n"))
+    }
+
+    /** También D-233(1)(5). Escenario «Licencias de terceros completas» de F015: ningún grupo se repite; el fallo nombra la línea repetida. */
+    @Test
+    fun f015_laListaDeReleaseNoRepiteGrupos() {
+        val vistos = mutableMapOf<String, LineaRelease>()
+        val repetidas = lineasRelease().mapNotNull { linea ->
+            val grupo = grupoYFila(linea)?.first ?: return@mapNotNull null
+            val primera = vistos[grupo]
+            if (primera == null) { vistos[grupo] = linea; null } else "$linea repite «$grupo» de la línea ${primera.numero}"
+        }
+        assertTrue(repetidas.isEmpty(), "Grupos repetidos en androidApp/licencias-release.txt:\n" + repetidas.joinToString("\n"))
+    }
+
+    /**
+     * También D-233(1)(5), D-227(5). Escenario «Licencias de terceros completas» de F015: cada grupo de la lista nombra,
+     * con su nombre exacto, una fila de la lista de terceros de la app. La licencia del grupo es la de su fila; no se
+     * exige que sea Apache License 2.0 (D-233(5)). El fallo nombra la línea.
+     */
+    @Test
+    fun f015_cadaGrupoDeLaListaDeReleaseNombraUnaFilaDeTerceros() {
+        val filas = COMPONENTES.map { it.nombre }.toSet()
+        val sinFila = lineasRelease().mapNotNull { linea ->
+            val (_, fila) = grupoYFila(linea) ?: return@mapNotNull null
+            if (fila in filas) null else "$linea: «$fila» no es una fila de COMPONENTES"
+        }
+        assertTrue(sinFila.isEmpty(), "Grupos de androidApp/licencias-release.txt sin fila de terceros:\n" + sinFila.joinToString("\n"))
     }
 
     // --- 9. Textos en los 8 idiomas ---
@@ -293,12 +334,19 @@ class PantallaAcercaDeReglasTest {
         assertTrue("COPYRIGHT_BOTIFAM" in pantalla, "La pantalla no muestra COPYRIGHT_BOTIFAM")
     }
 
-    /** F015: «Con TalkBack, cada fila se anuncia como un botón»: todas las `FilaNavegable` de «Acerca de» llevan `rol = Role.Button`. */
+    /**
+     * También D-232(2), D-227(3) (ampliada por D-232). F015: «Con TalkBack, cada fila se anuncia como un botón»: todas
+     * las `FilaNavegable` de «Acerca de» tienen acción y ninguna pasa `rol =`, así que toman el rol de botón por defecto.
+     */
     @Test
     fun f015_lasFilasDeAcercaDeSeAnuncianComoBoton() {
-        val filas = FuentesDePrueba.llamadas(pantalla, "FilaNavegable")
+        val filas = FuentesDePrueba.llamadas(pantalla, "FilaNavegable") + FuentesDePrueba.llamadas(pantalla, "es.botifam.ui.comun.FilaNavegable")
         assertTrue(filas.size >= 3, "Se esperan al menos tres FilaNavegable (texto de la licencia, código fuente, terceros): ${filas.size}")
-        filas.forEach { assertTrue(Regex("""rol\s*=\s*Role\.Button""").containsMatchIn(it), "FilaNavegable sin rol = Role.Button:\n$it") }
+        filas.forEach {
+            val argumentos = FuentesDePrueba.argumentos(it)
+            assertTrue(argumentos.isNotEmpty() && argumentos.first() != "null", "FilaNavegable sin acción:\n$it")
+            assertFalse(argumentos.any { a -> Regex("""^rol\s*=""").containsMatchIn(a) }, "FilaNavegable sustituye el rol por defecto con rol =:\n$it")
+        }
     }
 
     /** También D-227(3). F015: «Código fuente» anuncia su acción como «Abrir en el navegador» y muestra la dirección visible. */

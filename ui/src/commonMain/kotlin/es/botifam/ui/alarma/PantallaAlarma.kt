@@ -3,6 +3,9 @@ package es.botifam.ui.alarma
 import es.botifam.ui.comun.IconoConTexto
 import es.botifam.ui.comun.sinSepararCantidades
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,7 +23,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +62,7 @@ import es.botifam.ui.hoy.HojaPosponerToma
 import es.botifam.ui.hoy.horaResultante
 import es.botifam.ui.recursos.Res
 import es.botifam.ui.recursos.alarma_cerrar
+import es.botifam.ui.recursos.alarma_nueva_anuncio
 import es.botifam.ui.recursos.alarma_pospuesta_hoy
 import es.botifam.ui.recursos.alarma_pospuesta_manana
 import es.botifam.ui.recursos.alarma_silenciada
@@ -67,6 +80,7 @@ import es.botifam.ui.recursos.posponer
 import es.botifam.ui.recursos.posponer_no_se_puede
 import es.botifam.ui.recursos.realizada
 import es.botifam.ui.recursos.realizada_a
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -78,15 +92,41 @@ import org.jetbrains.compose.resources.stringResource
  * el rótulo «Silenciada» bajo el título y, fijo abajo, «Silenciar» o «Cerrar» (D-178(3)). «Posponer» abre la
  * hoja de posponer de Hoy dentro de la misma pantalla (D-178(4)). P21 y su hoja de posponer llevan el fondo decorativo
  * si [fondoDecorativo] (la preferencia del usuario, D-214(1)).
+ *
+ * Con varias alarmas (D-234): la lista se desplaza hasta la tarjeta que llega (`desplazarA`) y avisa al terminar; mientras
+ * `sinToques`, una capa por encima de toda la pantalla consume los toques y «Cerrar» no responde, tampoco con TalkBack
+ * (D-234(5), (14)); las tarjetas nuevas se anuncian en una región viva educada, sin mover el foco (D-234(6), UX-29).
  */
 @Composable
 fun PantallaAlarma(vm: AlarmaViewModel, zona: TimeZone, fondoDecorativo: Boolean, alCerrar: () -> Unit) {
     val e by vm.estado.collectAsStateWithLifecycle()
     val hojaPosponer by vm.posponer.collectAsStateWithLifecycle()
+    val lista = rememberLazyListState()
+    // Desplazamiento hasta la tarjeta que llega (D-234(4)); si ya se ve entera, la lista no se mueve (plan, P3A).
+    LaunchedEffect(e.desplazarA) {
+        val id = e.desplazarA ?: return@LaunchedEffect
+        val i = e.tarjetas.indexOfFirst { it.tomaId == id }
+        if (i < 0) {
+            vm.desplazado(movida = false)
+            return@LaunchedEffect
+        }
+        snapshotFlow { lista.layoutInfo.totalItemsCount }.first { it > i }
+        val info = lista.layoutInfo
+        val visible = info.visibleItemsInfo.firstOrNull { it.index == i }
+        val entera = visible != null && visible.offset >= info.viewportStartOffset &&
+            visible.offset + visible.size <= info.viewportEndOffset
+        if (entera) {
+            vm.desplazado(movida = false)
+        } else {
+            lista.animateScrollToItem(i)
+            vm.desplazado(movida = true)
+        }
+    }
     TemaBotiFam {
         val c = MaterialTheme.colorScheme
         Surface(Modifier.fillMaxSize(), color = c.surface) {
             FondoDecorativo(fondoDecorativo) {
+            Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Campana de SV-3 junto al título con el tope de H3 (37 dp con letra máxima), en su primera línea (§8).
                 val estiloTitulo = MaterialTheme.typography.titleLarge
@@ -99,7 +139,7 @@ fun PantallaAlarma(vm: AlarmaViewModel, zona: TimeZone, fondoDecorativo: Boolean
                     LineaEstado(Res.drawable.ico_silenciar, stringResource(Res.string.alarma_silenciada), c.onSurfaceVariant)
                 }
                 // La lista se desplaza si hay más tomas; el botón fijo queda abajo.
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = lista, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                     items(e.tarjetas, key = { it.tomaId }) { t ->
                         TarjetaToma(
                             t, zona, e.hoy,
@@ -114,13 +154,28 @@ fun PantallaAlarma(vm: AlarmaViewModel, zona: TimeZone, fondoDecorativo: Boolean
                     // Control de la alarma, con tono y borde (SV-2); «Silenciar» con la campana tachada, «Cerrar» sin icono.
                     BotonTono(
                         textoFijo,
-                        alPulsar = { if (e.puedeCerrar) alCerrar() else vm.silenciar() },
+                        // Durante el medio segundo sin toques no responde, tampoco con TalkBack (D-234(14), plan, riesgo 8).
+                        alPulsar = { if (!e.sinToques) { if (e.puedeCerrar) alCerrar() else vm.silenciar() } },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         shape = MaterialTheme.shapes.small,
                         icono = if (e.puedeCerrar) null else Res.drawable.ico_silenciar,
                         estilo = MaterialTheme.typography.titleMedium,
                     )
                 }
+            }
+            AnuncioAlarmas(e.anuncio, zona, Modifier.align(Alignment.TopStart))
+            if (e.sinToques) {
+                // Capa transparente sobre toda la pantalla, botón fijo incluido: consume los toques (D-234(5), (14)).
+                Box(
+                    Modifier.matchParentSize().pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+                )
+            }
             }
             }
         }
@@ -142,6 +197,27 @@ fun PantallaAlarma(vm: AlarmaViewModel, zona: TimeZone, fondoDecorativo: Boolean
             }
         }
     }
+}
+
+/**
+ * Nodo invisible que TalkBack lee como región viva educada, sin mover el foco (D-234(6), UX-29): «Nueva alarma», con
+ * la hora, el miembro, el medicamento y la dosis de cada tarjeta añadida. Se fija el texto de cada anuncio al cambiar su
+ * número, para no repetirlo si después cambian los datos de la tarjeta.
+ */
+@Composable
+private fun AnuncioAlarmas(anuncio: AlarmaViewModel.Anuncio?, zona: TimeZone, modifier: Modifier) {
+    val texto = anuncio?.tarjetas.orEmpty().map { t ->
+        stringResource(Res.string.alarma_nueva_anuncio, hora(t.previsto.toLocalDateTime(zona).time), t.miembro, t.medicamento, t.dosis)
+    }.joinToString(". ")
+    val numero = anuncio?.numero
+    var anunciado by remember { mutableStateOf("") }
+    LaunchedEffect(numero) { if (numero != null) anunciado = texto }
+    Box(
+        modifier.size(1.dp).semantics {
+            liveRegion = LiveRegionMode.Polite
+            if (anunciado.isNotEmpty()) contentDescription = anunciado
+        },
+    )
 }
 
 /**

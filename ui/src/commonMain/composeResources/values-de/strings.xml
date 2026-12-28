@@ -474,6 +474,7 @@
     <string name="alarma_silenciar">Stummschalten</string>
     <string name="alarma_cerrar">Schließen</string>
     <string name="alarma_silenciada">Stummgeschaltet</string>
+    <string name="alarma_nueva_anuncio">Neuer Wecker, %1$s, %2$s, %3$s, %4$s</string>
     <string name="alarma_pospuesta_hoy">Verschoben: heute, %1$s</string>
     <string name="alarma_pospuesta_manana">Verschoben: morgen, %1$s</string>
     <string name="alarma_no_disponible_exactas">Der Einnahmewecker ist nicht verfügbar: Die Berechtigung für genaue Wecker fehlt. Es wird eine normale Erinnerung verwendet.</string>

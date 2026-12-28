@@ -33,8 +33,9 @@ jobs:
       - name: Esquemas congelados
         run: cd datos/src/commonMain/sqldelight/databases && sha256sum -c esquemas.sha256
 
-      - name: Build de depuración y de publicación, tests de JVM, migraciones y Lint
-        run: ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease jvmTest verifySqlDelightMigration :androidApp:lintDebug
+      # La lista de licencias de release y el permiso de Internet se comprueban con comprobarDependenciasRelease (D-233(4)).
+      - name: Build de depuración y de publicación, dependencias y permisos de release, tests de JVM, migraciones y Lint
+        run: ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease :androidApp:comprobarDependenciasRelease jvmTest verifySqlDelightMigration :androidApp:lintDebug
 
       - name: Informes de tests y Lint
         if: failure()

@@ -158,6 +158,17 @@ class RepositoriosEnMemoria(val reloj: Reloj) {
                 if (it.id == tomaId && it.estado == EstadoToma.Pendiente) it.copy(previsto = previsto, previstoPauta = previstoPauta) else it
             }
         }
+        override suspend fun moverPendientes(cambios: Map<String, Pair<Instant, Instant?>>) {
+            // En bloque, como la transacción de la base de datos; falla si se rompe la unicidad (tratamiento, previsto).
+            val resultado = tomasActuales.value.map { t ->
+                val c = cambios[t.id]
+                if (c != null && t.estado == EstadoToma.Pendiente) t.copy(previsto = c.first, previstoPauta = c.second) else t
+            }
+            check(resultado.groupBy { it.tratamientoId to it.previsto }.values.all { it.size == 1 }) {
+                "UNIQUE (tratamiento_id, previsto)"
+            }
+            tomasActuales.value = resultado
+        }
         override suspend fun consumosDe(tomaId: String) = consumosActuales.value.filter { it.tomaId == tomaId }
         override suspend fun cambiarApunte(tomaId: String, apunte: String?) {
             tomasActuales.value = tomasActuales.value.map { if (it.id == tomaId) it.copy(apunte = apunte) else it }
@@ -170,8 +181,16 @@ class RepositoriosEnMemoria(val reloj: Reloj) {
             tomasActuales.value = tomasActuales.value.filterNot { it.id in ids }
             consumosActuales.value = consumosActuales.value.filterNot { it.tomaId in ids }
         }
-        override suspend fun moverMarca(tratamientoId: String, de: Instant, a: Instant) {
-            marcas.value = marcas.value.map { if (it == tratamientoId to de) tratamientoId to a else it }
+        override suspend fun cambiarHorasPauta(cambios: Map<String, Instant?>) {
+            tomasActuales.value = tomasActuales.value.map { if (it.id in cambios) it.copy(previstoPauta = cambios[it.id]) else it }
+        }
+        override suspend fun moverMarcas(cambios: Map<Pair<String, Instant>, Instant>) {
+            val restantes = marcas.value.filterNot { it in cambios.keys }
+            marcas.value = (restantes + cambios.map { (de, a) -> de.first to a }).distinct()
+        }
+        override suspend fun quitarMarcas(marcas: Collection<Pair<String, Instant>>) {
+            val quitar = marcas.toSet()
+            this@RepositoriosEnMemoria.marcas.value = this@RepositoriosEnMemoria.marcas.value.filterNot { it in quitar }
         }
         override suspend fun marcasEliminadas() = marcas.value
         override suspend fun revertir(toma: Toma, envases: List<Envase>, borrarSiguiente: String?) {
